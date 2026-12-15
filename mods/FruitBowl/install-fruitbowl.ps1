@@ -32,7 +32,12 @@ $defaultSourceRoot = Join-Path $env:LOCALAPPDATA "AmericasLauncher\sources\vodka
 $defaultReleaseDir = Join-Path $defaultSourceRoot "target\release"
 
 if ([string]::IsNullOrWhiteSpace($VodkaDir)) {
-    if (Test-Path $defaultReleaseDir) {
+    $parentMods = Split-Path -Parent $scriptDir
+    $maybeRelease = Split-Path -Parent $parentMods
+    if ((Split-Path -Leaf $scriptDir) -eq "FruitBowl" -and (Split-Path -Leaf $parentMods) -eq "mods" -and (Test-Path (Join-Path $maybeRelease "plugins"))) {
+        $VodkaReleaseDir = $maybeRelease
+        $VodkaSourceRoot = $defaultSourceRoot
+    } elseif (Test-Path $defaultReleaseDir) {
         $VodkaReleaseDir = $defaultReleaseDir
         $VodkaSourceRoot = $defaultSourceRoot
     } elseif (Test-Path (Join-Path $scriptDir "vodka.exe")) {
@@ -92,20 +97,46 @@ if ($hasViseLuau -or $hasViseVfs -or $hasViseHelpers) {
 $srcPlugin = Join-Path $scriptDir "plugins\ifruit-companion.asi"
 $srcScript = Join-Path $scriptDir "scripts\fruitbowl.luau"
 $srcIcons  = Join-Path $scriptDir "scripts\fruitbowl_icons"
+$dstPlugin = Join-Path $pluginsDir "ifruit-companion.asi"
+$dstScript = Join-Path $scriptsDir "fruitbowl.luau"
 
-if (-not (Test-Path $srcPlugin)) { throw "Missing required file: $srcPlugin" }
-if (-not (Test-Path $srcScript)) { throw "Missing required file: $srcScript" }
-if (-not (Test-Path $srcIcons))  { throw "Missing required directory: $srcIcons" }
+if (Test-Path $srcPlugin) {
+    if ((Test-Path $dstPlugin) -and ((Get-FileHash $srcPlugin).Hash -eq (Get-FileHash $dstPlugin).Hash)) {
+        Write-Host "[FruitBowl] plugins\ifruit-companion.asi is already up to date" -ForegroundColor Green
+    } else {
+        try {
+            Copy-Item -Path $srcPlugin -Destination $dstPlugin -Force
+            Write-Host "[FruitBowl] Installed plugins\ifruit-companion.asi" -ForegroundColor Green
+        } catch {
+            throw "Could not update '$dstPlugin' (file is in use). Close GTA VI / Vodka and re-run install-fruitbowl.ps1."
+        }
+    }
+} elseif (Test-Path $dstPlugin) {
+    Write-Host "[FruitBowl] Verified existing plugins\ifruit-companion.asi" -ForegroundColor Green
+} else {
+    throw "Missing required file: $srcPlugin"
+}
 
-Copy-Item -Path $srcPlugin -Destination (Join-Path $pluginsDir "ifruit-companion.asi") -Force
-Copy-Item -Path $srcScript -Destination (Join-Path $scriptsDir "fruitbowl.luau") -Force
-Remove-Item -Path (Join-Path $iconsDir "*") -Force -ErrorAction SilentlyContinue
-Copy-Item -Path (Join-Path $srcIcons "*.png") -Destination $iconsDir -Force
+if (Test-Path $srcScript) {
+    Copy-Item -Path $srcScript -Destination $dstScript -Force
+    Write-Host "[FruitBowl] Installed scripts\fruitbowl.luau" -ForegroundColor Green
+} elseif (Test-Path $dstScript) {
+    Write-Host "[FruitBowl] Verified existing scripts\fruitbowl.luau" -ForegroundColor Green
+} else {
+    throw "Missing required file: $srcScript"
+}
 
-$iconCount = (Get-ChildItem -Path $iconsDir -Filter "*.png").Count
-Write-Host "[FruitBowl] Installed plugins\ifruit-companion.asi" -ForegroundColor Green
-Write-Host "[FruitBowl] Installed scripts\fruitbowl.luau" -ForegroundColor Green
-Write-Host "[FruitBowl] Installed $iconCount PNG icons into scripts\fruitbowl_icons\" -ForegroundColor Green
+if (Test-Path $srcIcons) {
+    Remove-Item -Path (Join-Path $iconsDir "*") -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path (Join-Path $srcIcons "*.png") -Destination $iconsDir -Force
+    $iconCount = (Get-ChildItem -Path $iconsDir -Filter "*.png").Count
+    Write-Host "[FruitBowl] Installed $iconCount PNG icons into scripts\fruitbowl_icons\" -ForegroundColor Green
+} elseif (Test-Path $iconsDir) {
+    $iconCount = (Get-ChildItem -Path $iconsDir -Filter "*.png").Count
+    Write-Host "[FruitBowl] Verified $iconCount existing PNG icons in scripts\fruitbowl_icons\" -ForegroundColor Green
+} else {
+    throw "Missing required directory: $srcIcons"
+}
 
 # 4. Install FruitBowl managed mod folder (<VodkaDir>\mods\FruitBowl\)
 $managedFiles = @(
