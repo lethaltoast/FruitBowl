@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  1-Click Uninstaller for FruitBowl + iFruit Companion (GTA VI / Vodka / VISE).
+  1-Click Uninstaller for FruitBowl v1.1.0 + iFruit Companion (GTA VI / Vodka / VISE).
 .DESCRIPTION
   Cleanly removes all FruitBowl files while preserving VISE and any other installed mods:
   - plugins\ifruit-companion.asi
@@ -17,7 +17,7 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  FruitBowl v1.0.0 + iFruit Companion — Uninstaller" -ForegroundColor Cyan
+Write-Host "  FruitBowl v1.1.0 + iFruit Companion — Uninstaller" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 

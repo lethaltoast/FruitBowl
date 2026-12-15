@@ -1,13 +1,11 @@
 --!strict
--- FruitBowl v1.0.0 — Native 3D iFruit Hub, Dynamic Home Pinning (up to 2), & 100% Binary-Verified GTA VI 1.0.2.1 VISE Bridge
+-- FruitBowl v1.1.0 — Native 3D iFruit Hub, Dynamic Home Pinning (up to 2), & 100% Binary-Verified GTA VI 1.0.2.1 VISE Bridge
 -- Registers ONLY 1 base Home Grid icon (FruitBowl on slot 12) so other mods keep free slots.
 -- Users can pin up to 2 apps from PIN_META directly onto Jason/Lucia's 3D iFruit Home Screen (slots 13-14).
 
 local GameUI = require("game_ui")
-local NpcDirector = require("npc_director")
 local PhoneApp = require("phone_app")
 local ViseHelpers = require("vise_helpers")
-local WorldNav = require("world_nav")
 
 -- ============================================================================
 -- Constants & App Metadata
@@ -20,13 +18,12 @@ local HOP_DURATION = 0.38
 local HOP_V0 = 12.6 -- m/s initial upward velocity (0.5 * v0 * 0.38 = ~2.39m smooth ease-out arc)
 local HOP_G = HOP_V0 / HOP_DURATION
 
-local MODEL_SWAP_TIMEOUT = 4.0
+local WANTED_CLEAR_DURATION = 1.5
 
 local PIN_META: { [string]: { label: string, icon: string } } = {
     companion = { label = "Companion", icon = "fruitbowl_icons/companion_icon.png" },
     botfly = { label = "Botfly", icon = "fruitbowl_icons/botfly_icon.png" },
     gaymo = { label = "Gaymo", icon = "fruitbowl_icons/gaymo_icon.png" },
-    catfish = { label = "Catfish", icon = "fruitbowl_icons/catfish_icon.png" },
     enki = { label = "Enki", icon = "fruitbowl_icons/enki_icon.png" },
     ricer = { label = "Ricer", icon = "fruitbowl_icons/ricer_icon.png" },
     matcha = { label = "Matcha", icon = "fruitbowl_icons/matcha_icon.png" },
@@ -43,11 +40,12 @@ local base_registered = false
 local retry_timer = 0.0
 local pending_pins: { pin1: string?, pin2: string? }? = nil
 
--- Matcha toggles
+-- Matcha toggles & wanted-clear suppression window
 local matcha_stamina_on = false
 local matcha_no_ragdoll_on = false
 local matcha_never_drown_on = false
 local matcha_one_punch_on = false
+local wanted_clear_timer = 0.0
 
 -- Ammu-Nation toggles
 local inf_ammo_on = false
@@ -61,30 +59,12 @@ local enki_wind_on = false
 local enki_ghost_on = false
 local enki_chaos_on = false
 
--- Ricer toggles & smooth hydraulic hop state
-local ricer_locked = false
-local ricer_lights_on = false
-local ricer_seatbelt_on = false
-
+-- Ricer smooth hydraulic hop state
 type HopState = {
     veh: string,
     elapsed: number,
 }
 local active_hop: HopState? = nil
-
--- Catfish async model-swap & bodyguard director state
-type ModelSwapState = {
-    hash64: string,
-    label: string,
-    elapsed: number,
-}
-local pending_model_swap: ModelSwapState? = nil
-
-local bodyguard_director = NpcDirector.Director.new({
-    auto_cleanup_on_unload = true,
-    default_cleanup_mode = "release",
-    prune_dead_on_tick = true,
-})
 
 -- Thread-safe command queue (drained strictly inside vise.on_tick)
 type QueuedCmd = {
@@ -223,12 +203,20 @@ local function do_matcha_heal(full_armor: boolean)
     end
 end
 
+local function apply_clear_wanted(ped: string)
+    ViseHelpers.set_wanted_level(ped, 0)
+    ViseHelpers.clear_wanted_level(ped)
+    ViseHelpers.set_wanted_level(ped, 0)
+end
+
 local function do_matcha_clear_wanted()
     local ped = ViseHelpers.player_ped()
     if ped == nil then
+        hud_toast("Matcha", "Player ped unavailable")
         return
     end
-    ViseHelpers.clear_wanted_level(ped)
+    apply_clear_wanted(ped)
+    wanted_clear_timer = WANTED_CLEAR_DURATION
     hud_toast("Matcha", "Wanted level cleared!")
 end
 
@@ -237,6 +225,7 @@ local function do_matcha_six_star()
     if ped == nil then
         return
     end
+    wanted_clear_timer = 0.0
     ViseHelpers.set_wanted_level(ped, 6)
     hud_toast("Matcha", "6-Star Leonida Heat activated!")
 end
@@ -539,45 +528,6 @@ local function do_ricer_boost()
     hud_toast("Ricer", "150 MPH Rocket Boost!")
 end
 
-local function do_ricer_locks(explicit: boolean?)
-    local veh = get_player_veh()
-    if veh == nil then
-        return
-    end
-    ricer_locked = if explicit ~= nil then explicit else not ricer_locked
-    ViseHelpers.set_vehicle_doors_locked(veh, if ricer_locked then 2 else 1)
-    hud_toast("Ricer", if ricer_locked then "Doors LOCKED" else "Doors UNLOCKED")
-end
-
-local function do_ricer_waypoint_tp()
-    if not ViseHelpers.is_waypoint_active() then
-        hud_toast("Ricer", "Set a map waypoint first!")
-        return
-    end
-    local ok_wp, wx, wy, wz = ViseHelpers.get_waypoint_coords()
-    if not ok_wp then
-        hud_toast("Ricer", "Could not read waypoint coordinates")
-        return
-    end
-
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        hud_toast("Ricer", "Player ped unavailable")
-        return
-    end
-
-    local target_z = wz + 2.0
-    if math.abs(wz) < 0.05 then
-        local resolved_z = WorldNav.resolve_ground_z(wx, wy, 50.0, 20.0)
-        target_z = resolved_z + 2.0
-    end
-
-    local veh = ViseHelpers.current_vehicle(ped)
-    local entity = veh or ped
-    local ok_tp = ViseHelpers.teleport_entity(entity, wx, wy, target_z)
-    hud_toast("Ricer", if ok_tp then "Teleported to waypoint!" else "Waypoint teleport failed")
-end
-
 local function do_ricer_fuel()
     local veh = get_player_veh()
     if veh == nil then
@@ -585,175 +535,6 @@ local function do_ricer_fuel()
     end
     ViseHelpers.set_petrol_level_fraction(veh, 1.0)
     hud_toast("Ricer", "Fuel tank topped off (100%)!")
-end
-
-local function do_ricer_lights(explicit: boolean?)
-    local veh = get_player_veh()
-    if veh == nil then
-        return
-    end
-    ricer_lights_on = if explicit ~= nil then explicit else not ricer_lights_on
-    ViseHelpers.set_vehicle_all_lights_on(veh, ricer_lights_on)
-    hud_toast("Ricer", if ricer_lights_on then "All Vehicle Lights: ON" else "All Vehicle Lights: OFF")
-end
-
-local function do_ricer_seatbelt(explicit: boolean?)
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        return
-    end
-    ricer_seatbelt_on = if explicit ~= nil then explicit else not ricer_seatbelt_on
-    ViseHelpers.set_seatbelt(ped, ricer_seatbelt_on)
-    hud_toast("Ricer", if ricer_seatbelt_on then "Seatbelt Lock: ON" else "Seatbelt Lock: OFF")
-end
-
--- ============================================================================
--- 6. Catfish — Modmee & Character/Ped Toolkit
--- ============================================================================
-
-local function start_catfish_model_swap(hash64: string, label: string)
-    if not vise.native.available() then
-        hud_toast("Catfish", "Natives unavailable")
-        return
-    end
-    if pending_model_swap ~= nil then
-        pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pending_model_swap.hash64)
-        pending_model_swap = nil
-    end
-
-    local ok_valid, valid = pcall(vise.native.call, "STREAMING::IS_MODEL_VALID", "u64->b", hash64)
-    if ok_valid and valid == false then
-        hud_toast("Catfish", label .. " model hash not valid on this build")
-        return
-    end
-
-    pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", hash64)
-    pending_model_swap = {
-        hash64 = hash64,
-        label = label,
-        elapsed = 0.0,
-    }
-    hud_toast("Catfish", "Streaming " .. label .. "...")
-end
-
-local function tick_catfish_model_swap(dt: number)
-    local req = pending_model_swap
-    if req == nil then
-        return
-    end
-
-    req.elapsed += ViseHelpers.safe_dt(dt, 0.1)
-    local ok_loaded, loaded = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", req.hash64)
-    if ok_loaded and loaded == true then
-        pending_model_swap = nil
-        local applied = false
-        if has_native("PLAYER::SET_PLAYER_MODEL") then
-            local ok_set = pcall(vise.native.call, "PLAYER::SET_PLAYER_MODEL", "i32,u64->", 0, req.hash64)
-            applied = ok_set
-        end
-        pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", req.hash64)
-        if applied then
-            hud_toast("Catfish", "Switched player model to " .. req.label .. "!")
-        else
-            hud_toast("Catfish", req.label .. " loaded (SET_PLAYER_MODEL unavailable)")
-        end
-        return
-    end
-
-    if req.elapsed >= MODEL_SWAP_TIMEOUT then
-        pending_model_swap = nil
-        pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", req.hash64)
-        hud_toast("Catfish", req.label .. " stream timed out")
-    end
-end
-
-local function do_catfish_rand_outfit()
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        return
-    end
-    local ok = false
-    if has_native("PED::SET_PED_RANDOM_COMPONENT_VARIATION") then
-        ok = pcall(vise.native.call, "PED::SET_PED_RANDOM_COMPONENT_VARIATION", "h,i32->", ped, 0)
-    end
-    if not ok then
-        if has_native("PED::SET_PED_DEFAULT_COMPONENT_VARIATION") then
-            ok = pcall(vise.native.call, "PED::SET_PED_DEFAULT_COMPONENT_VARIATION", "h->", ped)
-        end
-        hud_toast("Catfish", if ok then "Reset to default outfit!" else "Outfit variation unavailable")
-        return
-    end
-    hud_toast("Catfish", "Randomized outfit variation!")
-end
-
-local function do_catfish_clean()
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        return
-    end
-    ViseHelpers.remove_wetness()
-    ViseHelpers.set_entity_health(ped, get_max_health(ped))
-    hud_toast("Catfish", "Cleaned up wetness & healed scrapes!")
-end
-
-local function do_catfish_bodyguard()
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        hud_toast("Catfish", "Player ped unavailable")
-        return
-    end
-    local ok_c, px, py, pz = ViseHelpers.entity_coords(ped, true)
-    if not ok_c then
-        hud_toast("Catfish", "Could not read player position")
-        return
-    end
-    local ok_h, hdg = ViseHelpers.entity_heading(ped)
-    local heading = if ok_h then hdg else 0.0
-    local sx, sy, sz = WorldNav.offset_from_heading(px, py, pz, heading, 2.5, 1.2, 0.0)
-
-    hud_toast("Catfish", "Calling in Leonida bodyguard...")
-    bodyguard_director:spawn_async({
-        model = ViseHelpers.KNOWN_MODEL_HASHES.a_m_y_skater_01,
-        x = sx,
-        y = sy,
-        z = sz,
-        heading = heading,
-        snap_ground = true,
-        mission_entity = true,
-        visible = true,
-        block_non_temp_events = false,
-        loadout = WEAPON_LOADOUT_POLICE,
-        loadout_reason = WEAPON_LOADOUT_REASON,
-        behavior = "none",
-        tag = "catfish_bodyguard",
-    }, function(bg_ped: string?, err: string?)
-        if bg_ped == nil then
-            hud_toast("Catfish", "Bodyguard spawn failed: " .. tostring(err or "timeout"))
-            return
-        end
-
-        local cur_player = ViseHelpers.player_ped()
-        if cur_player ~= nil then
-            local grp = ViseHelpers.get_ped_group_index(cur_player)
-            if grp ~= nil then
-                ViseHelpers.set_ped_as_group_leader(cur_player, grp, false)
-                ViseHelpers.set_ped_as_group_member(bg_ped, grp)
-            end
-        end
-        ViseHelpers.set_ped_never_leaves_group(bg_ped, true)
-        ViseHelpers.set_ped_relationship_group_hash(bg_ped, ViseHelpers.RELATIONSHIP_GROUPS.COMPANION)
-        ViseHelpers.set_relationship_between_groups(
-            ViseHelpers.AcquaintanceType.Respect,
-            ViseHelpers.RELATIONSHIP_GROUPS.COMPANION,
-            ViseHelpers.RELATIONSHIP_GROUPS.PLAYER
-        )
-        ViseHelpers.set_relationship_between_groups(
-            ViseHelpers.AcquaintanceType.Respect,
-            ViseHelpers.RELATIONSHIP_GROUPS.PLAYER,
-            ViseHelpers.RELATIONSHIP_GROUPS.COMPANION
-        )
-        hud_toast("Catfish", "Friendly bodyguard spawned & joined your group!")
-    end)
 end
 
 -- ============================================================================
@@ -826,28 +607,8 @@ local function dispatch_command(q: QueuedCmd)
         do_ricer_nitrous()
     elseif cmd == "ricer_boost" then
         do_ricer_boost()
-    elseif cmd == "ricer_locks" then
-        do_ricer_locks(q.on)
-    elseif cmd == "ricer_waypoint_tp" then
-        do_ricer_waypoint_tp()
     elseif cmd == "ricer_fuel" then
         do_ricer_fuel()
-    elseif cmd == "ricer_lights" then
-        do_ricer_lights(q.on)
-    elseif cmd == "ricer_seatbelt" then
-        do_ricer_seatbelt(q.on)
-
-    -- Catfish
-    elseif cmd == "catfish_jason" then
-        start_catfish_model_swap(ViseHelpers.KNOWN_MODEL_HASHES.player_zero, "Jason")
-    elseif cmd == "catfish_lucia" then
-        start_catfish_model_swap(ViseHelpers.KNOWN_MODEL_HASHES.player_one, "Lucia")
-    elseif cmd == "catfish_rand_outfit" then
-        do_catfish_rand_outfit()
-    elseif cmd == "catfish_clean" then
-        do_catfish_clean()
-    elseif cmd == "catfish_bodyguard" then
-        do_catfish_bodyguard()
     end
 end
 
@@ -953,6 +714,18 @@ vise.on_tick(function(dt: number)
         return
     end
 
+    -- Matcha short wanted-clear suppression window (prevents nearby cops immediately re-starring)
+    if wanted_clear_timer > 0.0 then
+        wanted_clear_timer -= step_dt
+        local ped = ViseHelpers.player_ped()
+        if ped ~= nil then
+            apply_clear_wanted(ped)
+        end
+        if wanted_clear_timer <= 0.0 then
+            wanted_clear_timer = 0.0
+        end
+    end
+
     -- Enki per-frame population overrides
     if enki_ghost_on then
         ViseHelpers.apply_ghost_town_this_frame()
@@ -964,20 +737,11 @@ vise.on_tick(function(dt: number)
     if active_hop ~= nil then
         tick_ricer_hop(step_dt)
     end
-
-    -- Catfish async model streaming & bodyguard director
-    if pending_model_swap ~= nil then
-        tick_catfish_model_swap(step_dt)
-    end
-    bodyguard_director:tick(step_dt)
 end)
 
 vise.on_unload(function()
     active_hop = nil
-    if pending_model_swap ~= nil then
-        pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pending_model_swap.hash64)
-        pending_model_swap = nil
-    end
+    wanted_clear_timer = 0.0
 
     for _, hid in ipairs(pinned_home_ids) do
         pcall(function()

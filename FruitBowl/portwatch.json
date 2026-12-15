@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "lethaltoast.fruitbowl",
+  "name": "FruitBowl",
+  "version": "1.1.0",
+  "author": "lethaltoast",
+  "description": "FruitBowl v1.1.0 (Vodka port of FruitBasket for GTA VI 1.0.2.1) + iFruit Companion for 1:1 real smartphone control.",
+  "game": "gtavi",
+  "gameVersion": "1.0.2.1",
+  "category": "Gameplay & UI",
+  "repository": "https://github.com/lethaltoast/FruitBowl",
+  "releaseAsset": "FruitBowl-v1.1.0-PortWatch.zip",
+  "installTarget": "vodka-mods",
+  "files": [
+    "FruitBowl/install-fruitbowl.ps1",
+    "FruitBowl/uninstall-fruitbowl.ps1",
+    "FruitBowl/patch-vodka-phone.ps1",
+    "FruitBowl/vodka-bridge/phone_companion.rs",
+    "FruitBowl/payload/plugins/ifruit-companion.asi",
+    "FruitBowl/payload/scripts/fruitbowl.luau",
+    "FruitBowl/payload/scripts/fruitbowl_icons/",
+    "FruitBowl/fruitbowl-logo.png",
+    "FruitBowl/portwatch.json",
+    "FruitBowl/README.md"
+  ],
+  "dependencies": [
+    {
+      "id": "vise",
+      "name": "VISE (VI Script Engine)",
+      "required": true,
+      "notes": "Required for Luau native execution (vise-luau.asi + scripts/lib/vise_helpers.luau)."
+    }
+  ],
+  "optionalIntegrations": [
+    {
+      "app": "Gaymo",
+      "name": "SumoNoir Achievements",
+      "author": "Sumo1433",
+      "url": "https://github.com/Sumo1433/SumoNoir-Achievements"
+    },
+    {
+      "app": "Botfly",
+      "name": "GTA-VI-Spotify-Radio",
+      "author": "c4k3ss",
+      "url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio"
+    }
+  ],
+  "postInstall": {
+    "installerScript": "FruitBowl/install-fruitbowl.ps1",
+    "optionalScript": "FruitBowl/patch-vodka-phone.ps1",
+    "description": "Interactive 1-click installer, feature picker, companion network configurator, and idempotent Vodka larp-gpu patcher."
+  }
+}
