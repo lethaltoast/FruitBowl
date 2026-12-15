@@ -2,7 +2,12 @@
 
 # FruitBowl v1.1.0 (Vodka Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.1.0** is a **Vodka port of FruitBasket for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** — letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale!
+**FruitBowl v1.1.0** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** — letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale!
+
+> [!IMPORTANT]
+> **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) — Creator of FruitBasket**
+>
+> FruitBowl would not exist without **[`hadobedo`](https://github.com/hadobedo/FruitBasket)**, who pioneered the original GTA VI PS5 **FruitBasket** custom phone app integration and its native 3D `RBF0` phone screen architecture. **FruitBowl** is a respectful Vodka / Xbox Series S (`1.0.2.1`) port that brings `@hadobedo`'s groundbreaking vision to PC via Vodka + VISE, paired with **iFruit Companion** real-smartphone mirroring. Please check out and star the original [**hadobedo/FruitBasket**](https://github.com/hadobedo/FruitBasket) repository!
 
 Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas Launcher / Vodka `mods\FruitBowl\`** — zero scattered files, 1-click re-runnable installer & feature picker, and 1-click clean uninstall.
 
@@ -157,6 +162,7 @@ Open a **Pull Request** or **App Submission Issue** on [`github.com/lethaltoast/
 
 ## Credits
 
-- **FruitBowl v1.1.0 & iFruit Companion** by **lethaltoast** (Vodka port of **FruitBasket** for GTA VI `1.0.2.1`).
+- **Original Creator & Inspiration — [`@hadobedo`](https://github.com/hadobedo/FruitBasket)**: Massive thanks and full credit to **`hadobedo`** for creating the original GTA VI PS5 [**FruitBasket**](https://github.com/hadobedo/FruitBasket) mod and pioneering the native 3D `RBF0` phone screen architecture that made FruitBowl possible.
+- **FruitBowl v1.1.0 & iFruit Companion** by **lethaltoast** (Vodka / Xbox Series S `1.0.2.1` port of **FruitBasket** + 1:1 real-smartphone Companion).
 - Powered by **VISE** (`ViseHelpers`) and **Vodka** (`larp-gpu`).
 - Optional integrations belong to their respective authors listed above.
