@@ -11,9 +11,6 @@ local ViseHelpers = require("vise_helpers")
 -- Constants & App Metadata
 -- ============================================================================
 
-local WEAPON_LOADOUT_POLICE = 0xADBC0C67
-local WEAPON_LOADOUT_REASON = 0x066532DD
-
 local HOP_DURATION = 0.38
 local HOP_V0 = 12.6 -- m/s initial upward velocity (0.5 * v0 * 0.38 = ~2.39m smooth ease-out arc)
 local HOP_G = HOP_V0 / HOP_DURATION
@@ -274,24 +271,8 @@ local function do_matcha_one_punch(explicit: boolean?)
 end
 
 -- ============================================================================
--- 3. Ammu-Nation — Weapons, Ammo & Combat Perks
+-- 3. Ammu-Nation — Weapon & Ammo Mods
 -- ============================================================================
-
-local function do_ammu_loadout()
-    local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        return
-    end
-    local ok = pcall(
-        vise.native.call,
-        "WEAPON::_GIVE_WEAPON_COLLECTION_TO_PED",
-        "h,u32,u32->",
-        ped,
-        WEAPON_LOADOUT_POLICE,
-        WEAPON_LOADOUT_REASON
-    )
-    hud_toast("Ammu-Nation", if ok then "Tactical Loadout equipped!" else "Loadout request sent")
-end
 
 local function do_ammu_inf_ammo(explicit: boolean?)
     local ped = ViseHelpers.player_ped()
@@ -567,8 +548,6 @@ local function dispatch_command(q: QueuedCmd)
         do_matcha_one_punch(q.on)
 
     -- Ammu-Nation
-    elseif cmd == "ammu_loadout" then
-        do_ammu_loadout()
     elseif cmd == "ammu_inf_ammo" then
         do_ammu_inf_ammo(q.on)
     elseif cmd == "ammu_exp_ammo" then

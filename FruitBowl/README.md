@@ -50,7 +50,7 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 - **Enki** — **World, Weather, Tsunami & Chaos**: Control Leonida weather, time of day, Dynamic Flood / Tsunami / Ocean Beaufort / Puddles, Hurricane Wind, Ghost Town, and 3x Traffic Chaos.
 - **Ricer** — **Street Tuner**: Instant **Repair/Wash**, **Flip**, **Smooth Hydraulic Hop**, **10x Nitrous**, **150MPH Boost**, Locks, Waypoint Teleport, Refuel, All Lights, and Seatbelt.
 - **Matcha** — **Wellness & Perks**: 100% Health, 6-Zone Armor, Clear Wanted / 6-Star Wanted, Infinite Stamina, No Ragdoll, Never Drown, and One-Punch.
-- **Ammu-Nation** — **Weapons**: Instant weapon loadouts, Infinite Ammo, Explosive Ammo, Fire Ammo, 5x Damage, and No Critical Hits.
+- **Ammu-Nation** — **Weapon & Ammo Mods**: Infinite Ammo, Explosive Ammo, Fire Ammo, Max Longarm Carry, 5x Outgoing Damage, and No Critical Hits Taken.
 
 ---
 
