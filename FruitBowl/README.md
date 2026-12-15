@@ -8,6 +8,23 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 
 ---
 
+## Screenshots
+
+| FruitBowl 3D Hub & Home Grid | In-Game App Store & Pinning |
+| :---: | :---: |
+| ![FruitBowl Hub](../docs/screenshots/fruitbowl-hub.png) | ![FruitBowl App Store](../docs/screenshots/app-store.png) |
+
+| iFruit Companion (Real Smartphone Mirror) | Botfly Spotify Music Player |
+| :---: | :---: |
+| ![iFruit Companion](../docs/screenshots/companion-webphone.png) | ![Botfly Spotify](../docs/screenshots/botfly-spotify.png) |
+
+<p align="center">
+  <strong>Gaymo — 54-Achievement SumoNoir Tracker</strong><br/>
+  <img src="../docs/screenshots/gaymo-achievements.png" width="640" alt="Gaymo Achievements" />
+</p>
+
+---
+
 ## Features
 
 ### FruitBowl Hub & In-Game App Store
