@@ -168,7 +168,7 @@ Define your app's Store entry (ID, display name, subtitle, description, and butt
 ### 4. Submit to the Official FruitBowl App Store
 Open a **Pull Request** or **App Submission Issue** on [`github.com/lethaltoast/FruitBowl`](https://github.com/lethaltoast/FruitBowl/issues) with:
 - Your app ID, title, short description, and circular `256×256` PNG icon
-- Your Luau handler snippet (using verified `1.0.2.1` `ViseHelpers` natives only)
+- Your Luau handler snippet (using verified `1.0.2.1` `ViseHelpers` natives only, or include your required addons)
 - Any optional third-party mod attribution links
 
 ---
