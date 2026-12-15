@@ -13,20 +13,33 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 
 ---
 
-## Screenshots
-
-| FruitBowl 3D Hub & Home Grid | In-Game App Store & Pinning |
-| :---: | :---: |
-| ![FruitBowl Hub](../docs/screenshots/fruitbowl-hub.png) | ![FruitBowl App Store](../docs/screenshots/app-store.png) |
-
-| iFruit Companion (Real Smartphone Mirror) | Botfly Spotify Music Player |
-| :---: | :---: |
-| ![iFruit Companion](../docs/screenshots/companion-webphone.png) | ![Botfly Spotify](../docs/screenshots/botfly-spotify.png) |
+## Showcase — Real Smartphone Mirroring (iFruit Companion IRL)
 
 <p align="center">
-  <strong>Gaymo — 54-Achievement SumoNoir Tracker</strong><br/>
-  <img src="../docs/screenshots/gaymo-achievements.png" width="640" alt="Gaymo Achievements" />
+  <img src="docs/screenshots/irl-companion-home.webp" width="760" alt="iFruit Companion IRL — Real Smartphone Mirroring GTA VI iFruit Home Screen" />
 </p>
+
+| Snapmatic Live Mirror (IRL) | In-Game Camera Viewfinder (IRL) | WhatUp Messages (IRL) |
+| :---: | :---: | :---: |
+| ![Snapmatic IRL](docs/screenshots/irl-companion-snapmatic.webp) | ![Camera IRL](docs/screenshots/irl-companion-camera.webp) | ![Messages IRL](docs/screenshots/irl-companion-messages.webp) |
+
+## In-Game 3D Phone Screenshots
+
+| 3D iFruit Home Grid (Circular FruitBowl Icon) | FruitBowl App Store |
+| :---: | :---: |
+| ![3D Home Grid](docs/screenshots/ingame-homescreen.webp) | ![App Store](docs/screenshots/app-store.webp) |
+
+| Botfly — Live Spotify Music Player | Gaymo — 54-Achievement SumoNoir Tracker |
+| :---: | :---: |
+| ![Botfly Spotify](docs/screenshots/botfly-spotify.webp) | ![Gaymo Achievements](docs/screenshots/gaymo-achievements.webp) |
+
+| Gaymo — Achievement Detail Page | Companion — Native Network Settings |
+| :---: | :---: |
+| ![Gaymo Detail](docs/screenshots/gaymo-detail.webp) | ![Companion Settings](docs/screenshots/companion-settings.webp) |
+
+| Matcha — App Detail & Pinning | Ammu-Nation — Weapon & Ammo Mods |
+| :---: | :---: |
+| ![Matcha Detail](docs/screenshots/matcha-detail.webp) | ![Ammu-Nation](docs/screenshots/ammunation-mods.webp) |
 
 ---
 
@@ -39,7 +52,7 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 
 ### iFruit Companion (1:1 Real Smartphone Mirror)
 - **Live Flat-Portrait Streaming**: Streams the crisp flat-portrait in-game iFruit render target (`Local\iFruitCompanionFrame`) straight to your real smartphone browser/PWA with 1:1 touch & navigation control.
-- **QR Pairing & PIN Security**: Open **Companion** in-game (or the desktop QR window) to scan the live QR code and pair securely with an optional PIN.
+- **QR Pairing**: Open **Companion** in-game (or the desktop QR window) to scan the live QR code and pair instantly over Local Wi-Fi or Tailscale.
 - **Gallery Wallpapers**: Upload or pick custom photos from your real phone gallery to use as your in-game iFruit wallpaper.
 - **Camera Controls**: Trigger and control in-game phone camera actions directly from your paired smartphone.
 - **Flexible Network Modes**: Switch live between **Local Wi-Fi HTTP (`:8765`)**, **Local Wi-Fi HTTPS (`:8766`)**, and **Tailscale HTTPS** (`*.ts.net`) from the installer, desktop window, or in-game Companion app.
@@ -48,7 +61,7 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 - **Botfly** — **Spotify Music Player**: Live Now Playing display and media transport controls (Play/Pause, Next, Previous) with automatic optional **GTA-VI-Spotify-Radio** integration.
 - **Gaymo** — **54-Achievement SumoNoir Tracker**: Full 54-achievement list with live completion progress, unlock dates, and dedicated achievement detail pages powered by **SumoNoir Achievements**.
 - **Enki** — **World, Weather, Tsunami & Chaos**: Control Leonida weather, time of day, Dynamic Flood / Tsunami / Ocean Beaufort / Puddles, Hurricane Wind, Ghost Town, and 3x Traffic Chaos.
-- **Ricer** — **Street Tuner**: Instant **Repair/Wash**, **Flip**, **Smooth Hydraulic Hop**, **10x Nitrous**, **150MPH Boost**, Locks, Waypoint Teleport, Refuel, All Lights, and Seatbelt.
+- **Ricer** — **Street Tuner**: Instant **Repair & Wash Whip**, **Flip Upright**, **Smooth Hydraulic Car Hop**, **Max 10x Nitrous**, and **150 MPH Launch Boost**.
 - **Matcha** — **Wellness & Perks**: 100% Health, 6-Zone Armor, Clear Wanted / 6-Star Wanted, Infinite Stamina, No Ragdoll, Never Drown, and One-Punch.
 - **Ammu-Nation** — **Weapon & Ammo Mods**: Infinite Ammo, Explosive Ammo, Fire Ammo, Max Longarm Carry, 5x Outgoing Damage, and No Critical Hits Taken.
 
