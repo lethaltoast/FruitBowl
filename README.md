@@ -43,9 +43,19 @@ FruitBowl requires **VISE (VI Script Engine)** (`vise-luau.asi` + `scripts/lib/v
    The installer automatically:
    - Detects `%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release` (or pass `-VodkaDir <path>`).
    - Detects and preserves your existing **VISE** installation (or installs VISE automatically if you place a `vise\` folder next to the script).
-   - Deploys `plugins\ifruit-companion.asi`, `scripts\fruitbowl.luau`, and all 10 `scripts\fruitbowl_icons\*.png`.
+   - Installs FruitBowl's managed mod folder in **`mods\FruitBowl\`** (installer, uninstaller, Vodka patcher, bridge source, manifest, and docs) so everything is easy to find, update, or remove from one place.
+   - Deploys VISE's required runtime hooks into `plugins\ifruit-companion.asi`, `scripts\fruitbowl.luau`, and all 10 `scripts\fruitbowl_icons\*.png` (VISE automatically loads `.asi` plugins from `plugins/` and Luau scripts from `scripts/`).
    - Checks for optional third-party mods (`Achievements.dll`, `modmee.asi`, `vi_radio.asi`) and reports which integrations are ready.
    - Offers to run `patch-vodka-phone.ps1` right away (pass `-PatchVodka` to run unattended, or `-SkipPatch` to skip).
+
+#### Folder Layout & 1-Click Uninstall
+Why are files in both `mods\FruitBowl\` and `plugins/` + `scripts/`?
+- **VISE** requires runtime `.asi` plugins in `plugins/` and Luau scripts/icons in `scripts/` to load automatically on game launch.
+- **`mods\FruitBowl\`** keeps all FruitBowl management tools (`install-fruitbowl.ps1`, `uninstall-fruitbowl.ps1`, `patch-vodka-phone.ps1`, `vodka-bridge\phone_companion.rs`, `portwatch.json`, `README.md`) cleanly organized in one folder.
+- To **uninstall FruitBowl cleanly** at any time (removing `plugins\ifruit-companion.asi`, `scripts\fruitbowl.luau`, `scripts\fruitbowl_icons\`, and `mods\FruitBowl\` while preserving VISE and all other mods):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\mods\FruitBowl\uninstall-fruitbowl.ps1
+  ```
 
 #### Option B: Americas Launcher / PortWatch (1-Click ZIP)
 1. Open **Americas Launcher** -> **Mods / PortWatch**.

@@ -5,9 +5,12 @@
   - Auto-detects your Vodka release directory (or accepts -VodkaDir).
   - Auto-detects an existing VISE installation and preserves it cleanly
     (or installs VISE automatically if a bundled .\vise\ folder is present).
-  - Deploys plugins\ifruit-companion.asi, scripts\fruitbowl.luau, and scripts\fruitbowl_icons\*.png.
+  - Installs FruitBowl's managed package into <VodkaDir>\mods\FruitBowl\
+    (install/uninstall scripts, Vodka patcher, bridge source, manifest, README).
+  - Deploys VISE runtime hooks into <VodkaDir>\plugins\ifruit-companion.asi,
+    <VodkaDir>\scripts\fruitbowl.luau, and <VodkaDir>\scripts\fruitbowl_icons\*.png.
   - Detects optional third-party mods (SumoNoir Achievements, Modmee, GTA-VI-Spotify-Radio).
-  - Optionally runs patch-vodka-phone.ps1 to enable live flat-portrait Smartphone Companion streaming.
+  - Optionally runs patch-vodka-phone.ps1 for live flat-portrait Smartphone Companion streaming.
 #>
 param(
     [string]$VodkaDir = "",
@@ -60,7 +63,9 @@ Write-Host "[FruitBowl] Vodka release dir : $VodkaReleaseDir" -ForegroundColor G
 $pluginsDir = Join-Path $VodkaReleaseDir "plugins"
 $scriptsDir = Join-Path $VodkaReleaseDir "scripts"
 $iconsDir   = Join-Path $scriptsDir "fruitbowl_icons"
-New-Item -ItemType Directory -Force -Path $pluginsDir, $scriptsDir, $iconsDir | Out-Null
+$modDir     = Join-Path $VodkaReleaseDir "mods\FruitBowl"
+$modBridge  = Join-Path $modDir "vodka-bridge"
+New-Item -ItemType Directory -Force -Path $pluginsDir, $scriptsDir, $iconsDir, $modDir, $modBridge | Out-Null
 
 # 2. Detect or install VISE (required)
 $hasViseLuau    = Test-Path (Join-Path $pluginsDir "vise-luau.asi")
@@ -83,7 +88,7 @@ if ($hasViseLuau -or $hasViseVfs -or $hasViseHelpers) {
     Write-Host "  or place a VISE release inside a 'vise\' folder next to this script and re-run." -ForegroundColor Yellow
 }
 
-# 3. Copy FruitBowl plugin, Luau script, and 256x256 PNG icons
+# 3. Copy FruitBowl VISE runtime files (required by VISE in plugins/ & scripts/)
 $srcPlugin = Join-Path $scriptDir "plugins\ifruit-companion.asi"
 $srcScript = Join-Path $scriptDir "scripts\fruitbowl.luau"
 $srcIcons  = Join-Path $scriptDir "scripts\fruitbowl_icons"
@@ -94,6 +99,7 @@ if (-not (Test-Path $srcIcons))  { throw "Missing required directory: $srcIcons"
 
 Copy-Item -Path $srcPlugin -Destination (Join-Path $pluginsDir "ifruit-companion.asi") -Force
 Copy-Item -Path $srcScript -Destination (Join-Path $scriptsDir "fruitbowl.luau") -Force
+Remove-Item -Path (Join-Path $iconsDir "*") -Force -ErrorAction SilentlyContinue
 Copy-Item -Path (Join-Path $srcIcons "*.png") -Destination $iconsDir -Force
 
 $iconCount = (Get-ChildItem -Path $iconsDir -Filter "*.png").Count
@@ -101,7 +107,30 @@ Write-Host "[FruitBowl] Installed plugins\ifruit-companion.asi" -ForegroundColor
 Write-Host "[FruitBowl] Installed scripts\fruitbowl.luau" -ForegroundColor Green
 Write-Host "[FruitBowl] Installed $iconCount PNG icons into scripts\fruitbowl_icons\" -ForegroundColor Green
 
-# 4. Detect optional third-party mod integrations
+# 4. Install FruitBowl managed mod folder (<VodkaDir>\mods\FruitBowl\)
+$managedFiles = @(
+    "install-fruitbowl.ps1",
+    "uninstall-fruitbowl.ps1",
+    "patch-vodka-phone.ps1",
+    "portwatch.json",
+    "README.md"
+)
+foreach ($f in $managedFiles) {
+    $srcPath = Join-Path $scriptDir $f
+    $dstPath = Join-Path $modDir $f
+    if ((Test-Path $srcPath) -and ($srcPath -ne $dstPath)) {
+        Copy-Item -Path $srcPath -Destination $dstPath -Force
+    }
+}
+$srcBridge = Join-Path $scriptDir "vodka-bridge\phone_companion.rs"
+$dstBridge = Join-Path $modBridge "phone_companion.rs"
+if ((Test-Path $srcBridge) -and ($srcBridge -ne $dstBridge)) {
+    Copy-Item -Path $srcBridge -Destination $dstBridge -Force
+}
+Write-Host "[FruitBowl] Installed managed mod package in mods\FruitBowl\" -ForegroundColor Green
+Write-Host "  (Run mods\FruitBowl\uninstall-fruitbowl.ps1 anytime to cleanly remove FruitBowl.)" -ForegroundColor DarkGray
+
+# 5. Detect optional third-party mod integrations
 Write-Host ""
 Write-Host "[FruitBowl] Checking optional third-party mod integrations:" -ForegroundColor Cyan
 
@@ -132,8 +161,9 @@ if ($hasSpotifyRadio) {
     Write-Host "  [OPTIONAL] Botfly  <- Install GTA-VI-Spotify-Radio: https://github.com/c4k3ss/GTA-VI-Spotify-Radio" -ForegroundColor DarkGray
 }
 
-# 5. Optional Vodka larp-gpu patcher for live flat-portrait Companion streaming
-$patcherPath = Join-Path $scriptDir "patch-vodka-phone.ps1"
+# 6. Optional Vodka larp-gpu patcher for live flat-portrait Companion streaming
+$patcherPath = Join-Path $modDir "patch-vodka-phone.ps1"
+if (-not (Test-Path $patcherPath)) { $patcherPath = Join-Path $scriptDir "patch-vodka-phone.ps1" }
 if (Test-Path $patcherPath) {
     $runPatch = $false
     if ($PatchVodka) {
@@ -152,7 +182,7 @@ if (Test-Path $patcherPath) {
             & $patcherPath -VodkaDir $VodkaSourceRoot
         } else {
             Write-Host "[FruitBowl] Vodka source tree not found at '$VodkaSourceRoot' — skipping automatic patch." -ForegroundColor Yellow
-            Write-Host "  You can run it later with: .\patch-vodka-phone.ps1 -VodkaDir <path-to-vodka-source>" -ForegroundColor Yellow
+            Write-Host "  You can run it later with: .\mods\FruitBowl\patch-vodka-phone.ps1 -VodkaDir <path-to-vodka-source>" -ForegroundColor Yellow
         }
     }
 }

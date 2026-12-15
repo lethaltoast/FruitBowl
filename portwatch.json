@@ -13,6 +13,8 @@
   "installTarget": "vodka-release",
   "files": [
     "install-fruitbowl.ps1",
+    "uninstall-fruitbowl.ps1",
+    "mods/FruitBowl/",
     "plugins/ifruit-companion.asi",
     "scripts/fruitbowl.luau",
     "scripts/fruitbowl_icons/",
