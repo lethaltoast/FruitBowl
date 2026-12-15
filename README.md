@@ -16,7 +16,6 @@ Built for **Vodka** (`larp-gpu`) + **VISE**, with **1-click Americas Launcher / 
   - **Ammu-Nation** — Instant weapon loadouts, Infinite / Explosive / Fire Ammo, 5x Damage, No Critical Hits.
   - **Enki** — Leonida World & Disasters (Weather, Clock, Dynamic Flood / Ocean Beaufort / Puddles, Hurricane Wind, Ghost Town, 3x Traffic Chaos).
   - **Ricer** — Street Tuner (Repair, Flip, Nitrous, Boost, Locks, Smooth Hydraulic Hop, Waypoint Teleport, Refuel, All Lights, Seatbelt).
-  - **Catfish** — Character & Ped Toolkit (safe async Jason/Lucia model swap, random outfit, clean/heal, bodyguard spawn) + optional **Modmee** integration.
   - **Gaymo** — Live achievements & completion progress hub + optional **SumoNoir Achievements** integration.
   - **Botfly** — Now Playing & media transport controls + optional **GTA-VI-Spotify-Radio** integration.
 
