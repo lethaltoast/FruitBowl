@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "lethaltoast.fruitbowl",
+  "name": "FruitBowl",
+  "version": "1.0.0",
+  "author": "lethaltoast",
+  "description": "FruitBowl (Vodka port/fork of FruitBasket for GTA VI 1.0.2.1) + iFruit Companion for 1:1 real smartphone control.",
+  "game": "gtavi",
+  "gameVersion": "1.0.2.1",
+  "category": "Gameplay & UI",
+  "repository": "https://github.com/lethaltoast/FruitBowl",
+  "releaseAsset": "FruitBowl-v1.0.0-PortWatch.zip",
+  "installTarget": "vodka-release",
+  "files": [
+    "install-fruitbowl.ps1",
+    "plugins/ifruit-companion.asi",
+    "scripts/fruitbowl.luau",
+    "scripts/fruitbowl_icons/",
+    "patch-vodka-phone.ps1",
+    "vodka-bridge/phone_companion.rs"
+  ],
+  "dependencies": [
+    {
+      "id": "vise",
+      "name": "VISE (VI Script Engine)",
+      "required": true,
+      "notes": "Required for Luau native execution (vise-luau.asi + scripts/lib/vise_helpers.luau)."
+    }
+  ],
+  "optionalIntegrations": [
+    {
+      "app": "Gaymo",
+      "name": "SumoNoir Achievements",
+      "author": "Sumo1433",
+      "url": "https://github.com/Sumo1433/SumoNoir-Achievements"
+    },
+    {
+      "app": "Catfish",
+      "name": "Modmee Character Editor",
+      "author": "Modmee",
+      "url": "https://github.com/Modmee/modmee-character-editor"
+    },
+    {
+      "app": "Botfly",
+      "name": "GTA-VI-Spotify-Radio",
+      "author": "c4k3ss",
+      "url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio"
+    }
+  ],
+  "postInstall": {
+    "installerScript": "install-fruitbowl.ps1",
+    "optionalScript": "patch-vodka-phone.ps1",
+    "description": "Smart installer + idempotent Vodka larp-gpu patcher enabling live flat-portrait iFruit Companion streaming."
+  }
+}
