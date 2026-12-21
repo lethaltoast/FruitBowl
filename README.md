@@ -2,21 +2,21 @@
 
 # FruitBowl v1.2.0 (Vodka Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.2.0** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** — letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale!
+**FruitBowl v1.2.0** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale!
 
 > [!IMPORTANT]
-> **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) — Creator of FruitBasket**
+> **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) - Creator of FruitBasket**
 >
 > FruitBowl would not exist without **[`hadobedo`](https://github.com/hadobedo/FruitBasket)**, who pioneered the original GTA VI PS5 **FruitBasket** custom phone app integration and its native 3D `RBF0` phone screen architecture. **FruitBowl** is a respectful Vodka / Xbox Series S (`1.0.2.1`) port that brings `@hadobedo`'s groundbreaking vision to PC via Vodka + VISE, paired with **iFruit Companion** real-smartphone mirroring. Please check out and star the original [**hadobedo/FruitBasket**](https://github.com/hadobedo/FruitBasket) repository!
 
-Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas Launcher / Vodka `mods\FruitBowl\`** — zero scattered files, 1-click re-runnable installer & feature picker, and 1-click clean uninstall.
+Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas Launcher / Vodka `mods\FruitBowl\`** - 1-click re-runnable installer & feature picker and 1-click clean uninstall.
 
 ---
 
-## Showcase — Real Smartphone Mirroring (iFruit Companion IRL)
+## Showcase - Real Smartphone Mirroring (iFruit Companion IRL)
 
 <p align="center">
-  <img src="docs/screenshots/irl-companion-home.webp" width="760" alt="iFruit Companion IRL — Real Smartphone Mirroring GTA VI iFruit Home Screen" />
+  <img src="docs/screenshots/irl-companion-home.webp" width="760" alt="iFruit Companion IRL - Real Smartphone Mirroring GTA VI iFruit Home Screen" />
 </p>
 
 | Snapmatic Live Mirror (IRL) | In-Game Camera Viewfinder (IRL) | WhatUp Messages (IRL) |
@@ -29,15 +29,15 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 | :---: | :---: |
 | ![3D Home Grid](docs/screenshots/ingame-homescreen.webp) | ![App Store](docs/screenshots/app-store.webp) |
 
-| Botfly — Live Spotify Music Player | Gaymo — 54-Achievement SumoNoir Tracker |
+| Botfly - Live Spotify Music Player | Gaymo - 54-Achievement SumoNoir Tracker |
 | :---: | :---: |
 | ![Botfly Spotify](docs/screenshots/botfly-spotify.webp) | ![Gaymo Achievements](docs/screenshots/gaymo-achievements.webp) |
 
-| Gaymo — Achievement Detail Page | Companion — Native Network Settings |
+| Gaymo - Achievement Detail Page | Companion - Native Network Settings |
 | :---: | :---: |
 | ![Gaymo Detail](docs/screenshots/gaymo-detail.webp) | ![Companion Settings](docs/screenshots/companion-settings.webp) |
 
-| Matcha — App Detail & Pinning | Ammu-Nation — Weapon & Ammo Mods |
+| Matcha - App Detail & Pinning | Ammu-Nation - Weapon & Ammo Mods |
 | :---: | :---: |
 | ![Matcha Detail](docs/screenshots/matcha-detail.webp) | ![Ammu-Nation](docs/screenshots/ammunation-mods.webp) |
 
@@ -47,16 +47,16 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 
 ### FruitBowl Hub & In-Game App Store
 - **Clean 3D Home Grid**: Registers a single circular **FruitBowl** hub icon on slot 12 so other mods keep their slots free.
-- **2-Slot Persistent Home Screen Pinning**: Pin up to **2 favorite apps** directly onto Jason/Lucia's 3D iFruit Home Screen (slots 13–14) from the App Store detail page — automatically persisted and restored on every boot.
-- **On-Demand App Catalog**: Starts clean with **App Store** and **Companion** pre-installed — install or uninstall any app on demand without restarting the game.
+- **2-Slot Persistent Home Screen Pinning**: Pin up to **2 favorite apps** directly onto Jason/Lucia's 3D iFruit Home Screen (slots 13–14) from the App Store detail page - automatically persisted and restored on every boot.
+- **On-Demand App Catalog**: Starts clean with **App Store** and **Companion** pre-installed - install or uninstall any app on demand without restarting the game.
 
 ### iFruit Companion (1:1 Real Smartphone Mirror & PWA)
 Control Jason/Lucia's in-game iFruit directly from your real smartphone browser or installed Home Screen PWA (Firefox, Chrome, Safari) with zero perspective distortion and zero interference with your physical controller or keyboard:
 - **Live Flat-Portrait MJPEG Streaming**: Captures the perspective-free in-game phone render target (`Local\iFruitCompanionFrame`) and streams it straight to your real phone with **Fit / Fill** scaling and fullscreen mode.
 - **1:1 Touch, Swipe & Virtual Gamepad Injection**: Tap, swipe, and navigate menus directly on your real phone screen via a virtual SDL3 gamepad (`iFruit Companion Virtual Pad`) merged cleanly alongside DualSense / DualShock / 8BitDo / Xbox / KBM input.
 - **Android-Style Navigation Bar**: Clean **Back**, **Lock**, and **Action (X)** bar that never blocks in-game contextual drawers, plus input guarding so taps only fire in-game while the phone is open.
-- **Snapmatic Social Feed Swipe**: Swipe left/right on the Webphone while browsing the in-game social feed (`app_social_media`) to switch tabs via `LB` / `RB`.
-- **Native Snapmatic Camera Deck**: Automatically adapts when you open the in-game Camera or Waink — drag-to-pan camera aiming, **Zoom In / Zoom Out**, **Selfie Flip (`R3`)**, a dedicated **Take Picture Shutter (`RT`)** that emulates the real in-game shutter trigger, instant **Save / Retake** toast controls, and a 1-tap Gallery shortcut.
+- **Snapmatic Social Feed Swipe**: Swipe left/right on the Webphone while browsing the in-game social feed (`app_social_media`) to switch tabs via `LB` / `RB`. **(EXPERIMENTAL - MAY NOT WORK)**
+- **Native Camera Deck**: Automatically adapts when you open the in-game Camera or Waink - drag-to-pan camera aiming, **Zoom In / Zoom Out**, **Selfie Flip (`R3`)**, a dedicated **Take Picture Shutter (`RT`)** that emulates the real in-game shutter trigger, instant **Save / Retake** toast controls, and a 1-tap Gallery shortcut.
 - **In-Game Photo Gallery & Custom Lock Screen Wallpaper**:
   - Browse all of your in-game GTA VI Snapmatic photos directly from your real phone in a 3-column grid (auto-deduplicated to full-resolution `GA411_` JPEGs).
   - Open any photo in the **Fullscreen Lightbox** with pinch-to-zoom, double-tap zoom, swipe browsing, and **1-tap Download** straight to your real phone's camera roll.
@@ -65,14 +65,14 @@ Control Jason/Lucia's in-game iFruit directly from your real smartphone browser 
 - **Native In-Phone QR Pairing & Device Management**: Open **FruitBowl → Companion** inside GTA VI (or press `Shift+P` / Pause Menu → **iFruit Companion**) to display a live scannable QR code, switch live between **Local Wi-Fi HTTP (`:8765`)**, **Local Wi-Fi HTTPS (`:8766`)**, and **Tailscale HTTPS**, enter a custom LAN IP, or **Clear All Connected Devices** to rotate the session token.
 
 ### Built-In & Store FruitBowl Apps (8 Total)
-- **Companion** — Native 3D Pair QR Code, live Network Mode switcher, and Clear All Connected Devices.
-- **Botfly** — **Spotify Now Playing Controller**: Styled after Spotify's mobile player with centered album art card, live Track Title & Artist detection, scrubber bar, **Play/Pause** + **Prev / Next** transport controls, volume bar, and Spotify Desktop sync.
-- **Fleeca** — **Mobile Banking & BuckMe (`VISE::_ADD_CASH`)**: Compact 3-column live **Cash / BuckMe / Stash** balance cards, clean `-` / `+` scale stepper (`$100` to `$1,000,000`), and instant **Add to Cash / Add to BuckMe / Add to Stash** transfers with live balance refresh (and `$1,000,000` BuckMe-safe Wallet guard).
-- **Ricer** — **Street Tuner & Verified 1.0.2.1 Vehicle Spawner**: Single categorized **Spawn Vehicles** list (**Cars**, **Bikes**, **Air & Sea**) with 51 verified GTA VI `1.0.2.1` models (`VISE::_CREATE_VEHICLE`), **Disable Trackers / Theft** toggle, **Repair & Wash**, **Flip Upright**, momentum-preserving **Jump**, **Max 10x Nitrous**, and **150 MPH Launch Boost**.
-- **Gaymo** — **54-Achievement SumoNoir Tracker**: Full 54-achievement list with live completion progress, unlock dates, and dedicated achievement detail pages powered by **SumoNoir Achievements**.
-- **Enki** — **World, Weather, Tsunami & Chaos**: Control Leonida weather, time of day, Dynamic Flood / Tsunami / Ocean Beaufort / Puddles, Hurricane Wind, Ghost Town, and 3x Traffic Chaos.
-- **Matcha** — **Wellness & God Mode**: 100% Health, 6-Zone Armor, Clear Wanted / 6-Star Wanted, **God Mode (Invincible)**, Infinite Stamina, No Ragdoll, Never Drown, and One-Punch (10x).
-- **Ammu-Nation** — **Weapon & Ammo Mods**: Infinite Ammo, Explosive Ammo, Fire Ammo, Max Longarm Carry, 5x Outgoing Damage, and No Critical Hits Taken.
+- **Companion** - Native 3D Pair QR Code, live Network Mode switcher, and Clear All Connected Devices.
+- **Botfly** - **Spotify Now Playing Controller**: Styled after Spotify's mobile player with centered album art card, live Track Title & Artist detection, scrubber bar, **Play/Pause** + **Prev / Next** transport controls, volume bar, and Spotify Desktop sync.
+- **Fleeca** - **Mobile Banking & BuckMe (`VISE::_ADD_CASH`)**: Compact 3-column live **Cash / BuckMe / Stash** balance cards, clean `-` / `+` scale stepper (`$100` to `$1,000,000`), and instant **Add to Cash / Add to BuckMe / Add to Stash** transfers with live balance refresh (and `$1,000,000` BuckMe-safe Wallet guard).
+- **Ricer** - **Street Tuner & Verified 1.0.2.1 Vehicle Spawner**: Single categorized **Spawn Vehicles** list (**Cars**, **Bikes**, **Air & Sea**) with 51 verified GTA VI `1.0.2.1` models (`VISE::_CREATE_VEHICLE`), **Disable Trackers / Theft** toggle, **Repair & Wash**, **Flip Upright**, momentum-preserving **Jump**, **Max 10x Nitrous**, and **150 MPH Launch Boost**.
+- **Gaymo** - **54-Achievement SumoNoir Tracker**: Full 54-achievement list with live completion progress, unlock dates, and dedicated achievement detail pages powered by **SumoNoir Achievements**.
+- **Enki** - **World, Weather, Tsunami & Chaos**: Control Leonida weather, time of day, Dynamic Flood / Tsunami / Ocean Beaufort / Puddles, Hurricane Wind, Ghost Town, and 3x Traffic Chaos.
+- **Matcha** - **Wellness & God Mode**: 100% Health, 6-Zone Armor, Clear Wanted / 6-Star Wanted, **God Mode (Invincible)**, Infinite Stamina, No Ragdoll, Never Drown, and One-Punch (10x).
+- **Ammu-Nation** - **Weapon & Ammo Mods**: Infinite Ammo, Explosive Ammo, Fire Ammo, Max Longarm Carry, 5x Outgoing Damage, and No Critical Hits Taken.
 
 ---
 
@@ -94,13 +94,13 @@ FruitBowl requires **VISE (VI Script Engine)** (`vise-luau.asi` + `scripts/lib/v
 
 ### Step 3: Re-Runnable Feature Picker (`install-fruitbowl.ps1`)
 You can re-run `mods\FruitBowl\install-fruitbowl.ps1` anytime to manage your setup:
-- **`[1]` Install / Update FruitBowl** — Choose your install profile:
+- **`[1]` Install / Update FruitBowl** - Choose your install profile:
   - **`Full` (Default)**: All 8 apps + Companion + Spotify (Botfly) & SumoNoir (Gaymo) integrations.
   - **`CoreCompanion`**: Companion + all VISE-only apps (no 3rd-party dependencies).
   - **`ViseOnly`**: Only the custom in-game VISE apps (no Companion / no 3rd-party dependencies).
-- **`[2]` Run Vodka Patcher** — Runs `patch-vodka-phone.ps1` to enable live flat-portrait iFruit Companion streaming.
-- **`[3]` Configure Companion Network Mode** — Switch between **Local Wi-Fi HTTP (`:8765`)**, **Local Wi-Fi HTTPS (`:8766`)**, and **Tailscale HTTPS** (`%LOCALAPPDATA%\larp\ifruit_companion.json`).
-- **`[4]` Uninstall FruitBowl cleanly** — Runs `uninstall-fruitbowl.ps1` to remove all FruitBowl files while preserving VISE and every other mod.
+- **`[2]` Run Vodka Patcher** - Runs `patch-vodka-phone.ps1` to enable live flat-portrait iFruit Companion streaming.
+- **`[3]` Configure Companion Network Mode** - Switch between **Local Wi-Fi HTTP (`:8765`)**, **Local Wi-Fi HTTPS (`:8766`)**, and **Tailscale HTTPS** (`%LOCALAPPDATA%\larp\ifruit_companion.json`).
+- **`[4]` Uninstall FruitBowl cleanly** - Runs `uninstall-fruitbowl.ps1` to remove all FruitBowl files while preserving VISE and every other mod.
 
 > **Unattended CLI flags:** Power users can also pass `-InstallOnly`, `-Profile <Full|CoreCompanion|ViseOnly>`, `-PatchVodka`, `-SkipPatch`, `-NetworkMode <lan_http|lan_https|tailscale>`, or `-VodkaDir <path>`.
 
@@ -110,7 +110,7 @@ To stream the crisp flat-portrait phone render target (`Local\iFruitCompanionFra
 powershell -ExecutionPolicy Bypass -File .\mods\FruitBowl\patch-vodka-phone.ps1
 ```
 - Safely installs `vodka-bridge\phone_companion.rs` into `crates\larp-gpu\src\`, applies anchor-based hooks to `lib.rs`, `draw.rs`, and `host.rs`, and rebuilds `vodka.exe`.
-- **100% idempotent** — safe to re-run after any **Vodka update** to restore the bridge cleanly.
+- **100% idempotent** - safe to re-run after any **Vodka update** to restore the bridge cleanly.
 
 ### Step 5: Pair Your Smartphone (Local Wi-Fi or Tailscale)
 1. Launch GTA VI via **Americas Launcher / Vodka** and open your in-game phone -> **FruitBowl** -> **Companion**.
@@ -121,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File .\mods\FruitBowl\patch-vodka-phone.ps1
 
 ## Optional Third-Party Mod Integrations
 
-FruitBowl automatically detects and integrates with these community mods. None are bundled — please download and support their original authors:
+FruitBowl automatically detects and integrates with these community mods. None are bundled - please download and support their original authors:
 
 | FruitBowl App | Optional Mod | Original Author / Repository |
 | :--- | :--- | :--- |
@@ -187,7 +187,7 @@ Open a **Pull Request** or **App Submission Issue** on [`github.com/lethaltoast/
 
 ## Architecture & Limitations (`3D RBF0` vs. 2D Overlays)
 
-- **Why `3D RBF0`:** FruitBowl hooks GTA VI's `EV` and `LOAD` functions in `larp-image-*.dll` to inject native `RBF0` `UIScreen` trees directly into `app_sandbox` — so apps render inside Jason/Lucia's actual 3D phone (with real tilt, lighting, shadows, native focus rings, and 1:1 **iFruit Companion** mirroring).
+- **Why `3D RBF0`:** FruitBowl hooks GTA VI's `EV` and `LOAD` functions in `larp-image-*.dll` to inject native `RBF0` `UIScreen` trees directly into `app_sandbox` - so apps render inside Jason/Lucia's actual 3D phone (with real tilt, lighting, shadows, native focus rings, and 1:1 **iFruit Companion** mirroring).
 - **Known Restrictions:**
   - `RBF0` screens are static UI trees, so actions that redraw text/toggles trigger a brief 1–2 frame scene reload flash.
   - `RBF0` `app_sandbox` screens cannot load arbitrary external PNG/JPEG/SVG bitmaps (such as live Spotify album art) or live video streams.
@@ -200,13 +200,13 @@ Open a **Pull Request** or **App Submission Issue** on [`github.com/lethaltoast/
 
 - **Tested Vodka & VISE Versions:** Developed & tested on **Vodka `v0.8.0-rc.1` → `v0.8.0` → `v0.8.1`** with **VISE `0.5.2`** (host ABI `1.6`, GTA VI Xbox Series S `1.0.2.1`) and the included `patch-vodka-phone.ps1` bridge.
 - **"Couldn't open phone right now" / No connected devices:** The **iFruit Companion** live phone view & unlock state detection **require** running the Vodka patcher (`patch-vodka-phone.ps1`, option `[2]` in `install-fruitbowl.ps1`). Without it, Vodka does not publish the `Local\iFruitCompanionFrame` shared-memory stream or phone-visibility flag.
-- **Tapping FruitBowl tile does nothing (`EV` / `LOAD` prologue mismatch):** Starting in **v1.2.0**, `ifruit-companion.asi` falls back from fixed RVAs to a **PE `.text` unique byte-signature scanner** so shifted Vodka builds (such as `0.7.6` or newer releases) hook automatically. If both checks still miss on a custom build, check `%LOCALAPPDATA%\larp\ifruit_events.log` — it now logs the exact 16 bytes found at each offset.
+- **Tapping FruitBowl tile does nothing (`EV` / `LOAD` prologue mismatch):** Starting in **v1.2.0**, `ifruit-companion.asi` falls back from fixed RVAs to a **PE `.text` unique byte-signature scanner** so shifted Vodka builds (such as `0.7.6` or newer releases) hook automatically. If both checks still miss on a custom build, check `%LOCALAPPDATA%\larp\ifruit_events.log` - it now logs the exact 16 bytes found at each offset.
 
 ---
 
 ## Credits
 
-- **Original Creator & Inspiration — [`@hadobedo`](https://github.com/hadobedo/FruitBasket)**: Massive thanks and full credit to **`hadobedo`** for creating the original GTA VI PS5 [**FruitBasket**](https://github.com/hadobedo/FruitBasket) mod and pioneering the native 3D `RBF0` phone screen architecture that made FruitBowl possible.
+- **Original Creator & Inspiration - [`@hadobedo`](https://github.com/hadobedo/FruitBasket)**: Massive thanks and full credit to **`hadobedo`** for creating the original GTA VI PS5 [**FruitBasket**](https://github.com/hadobedo/FruitBasket) mod and pioneering the native 3D `RBF0` phone screen architecture that made FruitBowl possible.
 - **FruitBowl v1.2.0 & iFruit Companion** by **lethaltoast** (Vodka / Xbox Series S `1.0.2.1` port of **FruitBasket** + 1:1 real-smartphone Companion).
 - Powered by **VISE** (`ViseHelpers`) and **Vodka** (`larp-gpu`).
 - Optional integrations belong to their respective authors listed above.
