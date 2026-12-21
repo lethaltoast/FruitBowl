@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  1-Click Interactive Installer & Feature Picker for FruitBowl v1.1.0 + iFruit Companion (GTA VI / Vodka / VISE).
+  1-Click Interactive Installer & Feature Picker for FruitBowl v1.2.0 + iFruit Companion (GTA VI / Vodka / VISE).
 .DESCRIPTION
   Re-runnable anytime from <VodkaDir>\mods\FruitBowl\install-fruitbowl.ps1 (or from an extracted FruitBowl\ folder):
-  - [1] Install / Update FruitBowl 3D Hub & Apps (deploys payload/plugins/* and payload/scripts/* cleanly without cluttering mods/)
+  - [1] Install / Update FruitBowl 3D Hub & Apps (Choose Full [Default], Core + Companion, or VISE Apps Only)
   - [2] Run Vodka Patcher (patch-vodka-phone.ps1) for live flat-portrait iFruit Companion phone streaming
   - [3] Configure Companion Network Mode (Local Wi-Fi HTTP / Local Wi-Fi HTTPS / Tailscale HTTPS)
   - [4] Uninstall FruitBowl cleanly (preserves VISE and all other mods)
@@ -14,6 +14,8 @@ param(
     [switch]$InstallOnly,
     [switch]$PatchVodka,
     [switch]$SkipPatch,
+    [ValidateSet("", "Full", "CoreCompanion", "ViseOnly")]
+    [string]$Profile = "",
     [ValidateSet("", "lan_http", "lan_https", "tailscale")]
     [string]$NetworkMode = ""
 )
@@ -324,13 +326,68 @@ function Set-CompanionNetworkMode {
     }
 }
 
+function Set-InstallProfile {
+    param([string]$ProfileName)
+
+    if ([string]::IsNullOrWhiteSpace($ProfileName)) {
+        Write-Host ""
+        Write-Host "Select FruitBowl Install Profile:" -ForegroundColor Cyan
+        Write-Host "  [1] Full Install (Default)           — ALL 8 apps + Companion + Spotify (Botfly) & SumoNoir (Gaymo)" -ForegroundColor White
+        Write-Host "  [2] Core + Companion (No 3rd-Party)  — Companion + all VISE-only apps (no Spotify / SumoNoir)" -ForegroundColor White
+        Write-Host "  [3] VISE Apps Only                   — Only in-game VISE apps (Enki, Ricer, Matcha, Ammu, Fleeca)" -ForegroundColor White
+        $pChoice = Read-Host "Choose profile [1/2/3] (Enter = 1 Full)"
+        switch ($pChoice.Trim()) {
+            "2" { $ProfileName = "CoreCompanion" }
+            "3" { $ProfileName = "ViseOnly" }
+            default { $ProfileName = "Full" }
+        }
+    }
+
+    $appsCsv = switch ($ProfileName) {
+        "CoreCompanion" { "companion,enki,ricer,matcha,ammu,fleeca" }
+        "ViseOnly"      { "enki,ricer,matcha,ammu,fleeca" }
+        default         { "companion,botfly,gaymo,enki,ricer,matcha,ammu,fleeca" }
+    }
+
+    $larpDir = Join-Path $env:LOCALAPPDATA "larp"
+    $cfgPath = Join-Path $larpDir "ifruit_companion.json"
+    New-Item -ItemType Directory -Force -Path $larpDir | Out-Null
+
+    $cfgObj = $null
+    if (Test-Path $cfgPath) {
+        try {
+            $cfgObj = Get-Content $cfgPath -Raw | ConvertFrom-Json
+        } catch {
+            $cfgObj = $null
+        }
+    }
+
+    if ($null -eq $cfgObj) {
+        $cfgObj = [PSCustomObject]@{
+            network_mode   = "lan_http"
+            custom_ip      = ""
+            require_pin    = $false
+            installed_apps = $appsCsv
+        }
+    } else {
+        if ($cfgObj.PSObject.Properties.Name -contains "installed_apps") {
+            $cfgObj.installed_apps = $appsCsv
+        } else {
+            $cfgObj | Add-Member -NotePropertyName "installed_apps" -NotePropertyValue $appsCsv
+        }
+    }
+
+    $cfgObj | ConvertTo-Json -Depth 4 | Set-Content -Path $cfgPath -Encoding UTF8
+    Write-Host "[FruitBowl] Applied profile '$ProfileName' -> installed_apps = $appsCsv" -ForegroundColor Green
+}
+
 # ============================================================================
 # Main Entrypoint
 # ============================================================================
 
 Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "  FruitBowl v1.1.0 + iFruit Companion — Installer & Feature Hub" -ForegroundColor Cyan
+Write-Host "  FruitBowl v1.2.0 + iFruit Companion — Installer & Feature Hub" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -341,9 +398,11 @@ $VodkaSourceRoot = $paths.SourceRoot
 Show-EnvironmentStatus -VodkaReleaseDir $VodkaReleaseDir -VodkaSourceRoot $VodkaSourceRoot
 
 # Non-interactive / CLI flag mode
-if ($InstallOnly -or $PatchVodka -or $SkipPatch -or -not [string]::IsNullOrWhiteSpace($NetworkMode)) {
+if ($InstallOnly -or $PatchVodka -or $SkipPatch -or -not [string]::IsNullOrWhiteSpace($NetworkMode) -or -not [string]::IsNullOrWhiteSpace($Profile)) {
     Write-Host ""
     Install-FruitBowlPayload -VodkaReleaseDir $VodkaReleaseDir
+    $effectiveProfile = if ([string]::IsNullOrWhiteSpace($Profile)) { "Full" } else { $Profile }
+    Set-InstallProfile -ProfileName $effectiveProfile
     if (-not [string]::IsNullOrWhiteSpace($NetworkMode)) {
         Set-CompanionNetworkMode -Mode $NetworkMode
     }
@@ -362,7 +421,7 @@ while ($true) {
     Write-Host "------------------------------------------------------------------" -ForegroundColor DarkCyan
     Write-Host "  Choose an action (re-run this script anytime to change options):" -ForegroundColor Cyan
     Write-Host "------------------------------------------------------------------" -ForegroundColor DarkCyan
-    Write-Host "  [1] Install / Update FruitBowl 3D Hub & Apps" -ForegroundColor White
+    Write-Host "  [1] Install / Update FruitBowl (Full [Default], Core+Companion, or VISE-Only)" -ForegroundColor White
     Write-Host "  [2] Run Vodka Patcher for iFruit Companion live phone streaming" -ForegroundColor White
     Write-Host "  [3] Configure Companion Network Mode (Local Wi-Fi / Tailscale)" -ForegroundColor White
     Write-Host "  [4] Uninstall FruitBowl cleanly" -ForegroundColor Yellow
@@ -373,6 +432,7 @@ while ($true) {
     switch ($sel.Trim().ToUpper()) {
         "1" {
             Write-Host ""
+            Set-InstallProfile -ProfileName ""
             Install-FruitBowlPayload -VodkaReleaseDir $VodkaReleaseDir
         }
         "2" {
@@ -394,7 +454,7 @@ while ($true) {
         }
         "Q" {
             Write-Host ""
-            Write-Host "[FruitBowl] Goodbye! Launch GTA VI via Americas Launcher / Vodka and enjoy FruitBowl v1.1.0." -ForegroundColor Green
+            Write-Host "[FruitBowl] Goodbye! Launch GTA VI via Americas Launcher / Vodka and enjoy FruitBowl v1.2.0." -ForegroundColor Green
             Write-Host ""
             exit 0
         }
