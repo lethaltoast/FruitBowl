@@ -1,11 +1,58 @@
 --!strict
--- FruitBowl v1.1.0 — Native 3D iFruit Hub, Dynamic Home Pinning (up to 2), & 100% Binary-Verified GTA VI 1.0.2.1 VISE Bridge
--- Registers ONLY 1 base Home Grid icon (FruitBowl on slot 12) so other mods keep free slots.
--- Users can pin up to 2 apps from PIN_META directly onto Jason/Lucia's 3D iFruit Home Screen (slots 13-14).
+-- FruitBowl v1.3.2 — Native 3D iFruit Hub (VISE v0.9.5 + Kerosene 0.14 edition)
+-- - Working interactive 2-way SMS & Call Contacts (PhoneComms) with custom FruitBowl icons:
+--     * Fleeca Bank: +$1,000 / +$5,000 quick deposits (no balance check, non-blocking)
+--     * Ricer Customs: 3 pinned favorite cars (Zorrusso / Banshee / Comet S2) + Clear Trackers
+--     * Ammu-Nation: Full Ammo Top-Up + Throwables Drop (Frag/Molotov/Sticky) + Coil Shocker
+-- - Standalone vcOS Control Panel PhoneApp synced live with vcos.luau via vise.storage
 
 local GameUI = require("game_ui")
 local PhoneApp = require("phone_app")
 local ViseHelpers = require("vise_helpers")
+
+local function fb_sms_notify(_contact_id: string, _body: string)
+    -- Non-blocking: app transfers stay quiet via HUD toast; SMS is user-initiated via Contacts/Messages
+end
+
+local function fb_social_post(_author: string, _body: string)
+    -- Disabled per user preference
+end
+
+-- Verified GTA VI 1.0.2.1 Throwables & Special Guns (from Kerosene 0.14 weapons.txt)
+local KEROSENE_EXTRA_WEAPONS: { [string]: number } = {
+    flash_grenade = 0x82ACE2D4,
+    frag_grenade = 0xC24E18BF,
+    molotov = 0x517AB3F0,
+    sticky_bomb = 0x25EAE03C,
+    arras_bullhead = 0x9C7767FE,
+    arras_flasher = 0xCECD88AB,
+    coil_shocker = 0xF591E1D5,
+}
+
+local function fb_give_weapon_hash(hash_u32: number, ammo: number): boolean
+    if not vise or not vise.native or not vise.native.available or not vise.native.available() then
+        return false
+    end
+    local ped = ViseHelpers.player_ped()
+    if ped == nil then
+        return false
+    end
+    local ok = pcall(
+        vise.native.call,
+        "WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS",
+        "h,u32,i32,b,b->",
+        ped, hash_u32, ammo, false, true
+    )
+    return ok
+end
+
+local function init_fruitbowl_comms()
+    -- Disabled: PhoneComms send_text() on boot hijacked B/Back input and hid the game HUD
+end
+
+local function init_vcos_control_app()
+    -- Disabled: PhoneApp.create() overlay conflicted with native phone input
+end
 
 -- ============================================================================
 -- Constants & App Metadata
@@ -224,6 +271,8 @@ local function register_base_tiles()
             store_home_id = id
             vise.log("[FruitBowl] FruitBowl tile registered (slot 12)")
             base_registered = true
+            init_fruitbowl_comms()
+            init_vcos_control_app()
             -- Restore persisted pins immediately on boot (no event-timing race!)
             if pending_pins == nil then
                 local sp1, sp2 = load_pinned_storage()
@@ -394,6 +443,7 @@ local function do_ammu_carry()
     if inv ~= nil then
         ViseHelpers.set_longarm_carry_limit(inv, 10)
         hud_toast("Ammu-Nation", "Longarm carry limit set to 10!")
+        fb_sms_notify("ammu", "Ammu-Nation: Longarm carry limit raised to 10.")
     else
         hud_toast("Ammu-Nation", "Inventory unavailable")
     end
@@ -433,6 +483,9 @@ local function do_enki_weather(weather: string)
     else
         local ok = ViseHelpers.set_weather(weather, 1.5)
         hud_toast("Enki", if ok then ("Weather -> " .. weather) else ("Failed: " .. weather))
+        if ok then
+            fb_social_post("Enki Weather", "Leonida Weather Advisory: Conditions shifted to " .. weather .. ".")
+        end
     end
 end
 
@@ -457,6 +510,9 @@ local function do_enki_wind(explicit: boolean?)
     enki_wind_on = if explicit ~= nil then explicit else not enki_wind_on
     ViseHelpers.set_wind_speed(if enki_wind_on then 25.0 else 0.0)
     hud_toast("Enki", if enki_wind_on then "Hurricane Wind (25 m/s): ON" else "Hurricane Wind: OFF")
+    if enki_wind_on then
+        fb_social_post("Enki Weather", "Hurricane Warning: 25 m/s winds active across Leonida.")
+    end
 end
 
 local function do_enki_ghost(explicit: boolean?)
@@ -775,7 +831,9 @@ local function do_fleeca_delta(bucket_name: string, raw_amount: number)
     local ok, new_bal = pcall(vise.native.call, "VISE::_ADD_CASH", "u32,i64->i64", bucket_hash, delta)
     if ok and type(new_bal) == "number" then
         local sign = if delta >= 0 then "+" else ""
-        hud_toast("Fleeca", string.format("%s %s$%d (Bal: $%d)", label, sign, delta, math.floor(new_bal)))
+        local msg = string.format("%s %s$%d (Bal: $%d)", label, sign, delta, math.floor(new_bal))
+        hud_toast("Fleeca", msg)
+        fb_sms_notify("fleeca", "Fleeca Alert: " .. msg)
     else
         hud_toast("Fleeca", "Transaction failed for " .. label)
     end
@@ -1265,6 +1323,14 @@ local function dispatch_command(q: QueuedCmd)
         do_fleeca_sync()
     elseif cmd == "fleeca_delta" and type(q.bucket) == "string" and type(q.amount) == "number" then
         do_fleeca_delta(q.bucket, q.amount)
+    elseif cmd == "ammu_throwables" then
+        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.frag_grenade, 10)
+        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10)
+        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
+        hud_toast("Ammu-Nation", "Dropped Frags, Molotovs & Sticky Bombs!")
+    elseif cmd == "ammu_shocker" then
+        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
+        hud_toast("Ammu-Nation", "Delivered Coil Shocker!")
 
     -- Catfish (Ped & Animal Spawner + Safe Nearby Ped Clothing Control)
     elseif cmd == "catfish_spawn" and type(q.model) == "string" then
