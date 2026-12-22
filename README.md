@@ -1,8 +1,8 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl v1.2.0 (Vodka Port of FruitBasket) + iFruit Companion
+# FruitBowl v1.2.2 (Vodka Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.2.0** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale!
+**FruitBowl v1.2.2** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale! **Requires VISE v0.9.5+.**
 
 > [!IMPORTANT]
 > **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) - Creator of FruitBasket**

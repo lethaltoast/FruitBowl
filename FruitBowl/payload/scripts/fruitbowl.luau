@@ -64,26 +64,13 @@ local HOP_G = HOP_V0 / HOP_DURATION
 
 local WANTED_CLEAR_DURATION = 1.5
 
-local PIN_META: { [string]: { label: string, icon: string } } = {
-    companion = { label = "Companion", icon = "fruitbowl_icons/companion_icon.png" },
-    botfly = { label = "Botfly", icon = "fruitbowl_icons/botfly_icon.png" },
-    gaymo = { label = "Gaymo", icon = "fruitbowl_icons/gaymo_icon.png" },
-    enki = { label = "Enki", icon = "fruitbowl_icons/enki_icon.png" },
-    ricer = { label = "Ricer", icon = "fruitbowl_icons/ricer_icon.png" },
-    matcha = { label = "Matcha", icon = "fruitbowl_icons/matcha_icon.png" },
-    ammu = { label = "Ammu-Nation", icon = "fruitbowl_icons/ammu_icon.png" },
-    fleeca = { label = "Fleeca", icon = "fruitbowl_icons/fleeca_icon.png" },
-}
-
 -- ============================================================================
 -- Runtime State
 -- ============================================================================
 
 local store_home_id: number? = nil
-local pinned_home_ids: { number } = {}
 local base_registered = false
 local retry_timer = 0.0
-local pending_pins: { pin1: string?, pin2: string? }? = nil
 
 -- Matcha toggles & wanted-clear suppression window
 local matcha_stamina_on = false
@@ -157,8 +144,6 @@ type QueuedCmd = {
     cmd: string,
     msg: string?,
     weather: string?,
-    pin1: string?,
-    pin2: string?,
     hour: number?,
     level: number?,
     on: boolean?,
@@ -199,66 +184,6 @@ local function has_native(name: string): boolean
     return ok and addr ~= nil
 end
 
-local function save_pinned_storage(pin1: string?, pin2: string?)
-    if type(vise.storage) ~= "table" or type(vise.storage.set) ~= "function" then
-        return
-    end
-    local p1 = if type(pin1) == "string" then pin1 else ""
-    local p2 = if type(pin2) == "string" then pin2 else ""
-    pcall(vise.storage.set, "pinned_app_1", p1)
-    pcall(vise.storage.set, "pinned_app_2", p2)
-end
-
-local function load_pinned_storage(): (string?, string?)
-    if type(vise.storage) ~= "table" or type(vise.storage.get) ~= "function" then
-        return nil, nil
-    end
-    local ok1, p1 = pcall(vise.storage.get, "pinned_app_1")
-    local ok2, p2 = pcall(vise.storage.get, "pinned_app_2")
-    local s1 = if ok1 and type(p1) == "string" and p1 ~= "" then p1 else nil
-    local s2 = if ok2 and type(p2) == "string" and p2 ~= "" then p2 else nil
-    return s1, s2
-end
-
-local function sync_pinned_tiles(pin1: string?, pin2: string?)
-    save_pinned_storage(pin1, pin2)
-    if not base_registered then
-        pending_pins = { pin1 = pin1, pin2 = pin2 }
-        return
-    end
-
-    for _, hid in ipairs(pinned_home_ids) do
-        pcall(function()
-            GameUI.phone.remove("app", hid)
-        end)
-    end
-    table.clear(pinned_home_ids)
-
-    local list: { string } = {}
-    if type(pin1) == "string" and pin1 ~= "" then
-        table.insert(list, pin1)
-    end
-    if type(pin2) == "string" and pin2 ~= "" and pin2 ~= pin1 then
-        table.insert(list, pin2)
-    end
-
-    for idx, app_id in ipairs(list) do
-        local meta = PIN_META[app_id]
-        if meta ~= nil then
-            local hid = PhoneApp.register_home({
-                id = "fruitbowl_pin_" .. app_id,
-                label = meta.label,
-                icon_path = meta.icon,
-                on_open = noop,
-            })
-            if type(hid) == "number" then
-                table.insert(pinned_home_ids, hid)
-                vise.log("[FruitBowl] Pinned " .. meta.label .. " to Home slot " .. tostring(12 + idx))
-            end
-        end
-    end
-end
-
 local function register_base_tiles()
     if store_home_id == nil then
         local id = PhoneApp.register_home({
@@ -273,13 +198,6 @@ local function register_base_tiles()
             base_registered = true
             init_fruitbowl_comms()
             init_vcos_control_app()
-            -- Restore persisted pins immediately on boot (no event-timing race!)
-            if pending_pins == nil then
-                local sp1, sp2 = load_pinned_storage()
-                if sp1 ~= nil or sp2 ~= nil then
-                    sync_pinned_tiles(sp1, sp2)
-                end
-            end
         end
     else
         base_registered = true
@@ -476,16 +394,37 @@ end
 -- 4. Enki — Leonida World, Weather & Disasters
 -- ============================================================================
 
+local ENKI_WEATHER_MAP: { [string]: number } = {
+    EXTRASUNNY = ViseHelpers.WEATHER_HASHES.SUN,
+    CLEAR = ViseHelpers.WEATHER_HASHES.SUN,
+    SUN = ViseHelpers.WEATHER_HASHES.SUN,
+    CLOUDS = ViseHelpers.WEATHER_HASHES.WIND,
+    WIND = ViseHelpers.WEATHER_HASHES.WIND,
+    OVERCAST = ViseHelpers.WEATHER_HASHES.FOG,
+    FOGGY = ViseHelpers.WEATHER_HASHES.FOG,
+    FOG = ViseHelpers.WEATHER_HASHES.FOG,
+    RAIN = ViseHelpers.WEATHER_HASHES.RAIN,
+    THUNDER = ViseHelpers.WEATHER_HASHES.THUNDER,
+    BLIZZARD = ViseHelpers.WEATHER_HASHES.SNOW,
+    SNOW = ViseHelpers.WEATHER_HASHES.SNOW,
+    HAIL = ViseHelpers.WEATHER_HASHES.HAIL,
+}
+
 local function do_enki_weather(weather: string)
     if weather == "" then
         ViseHelpers.set_weather(nil)
         hud_toast("Enki", "Restored dynamic Leonida weather")
     else
-        local ok = ViseHelpers.set_weather(weather, 1.5)
-        hud_toast("Enki", if ok then ("Weather -> " .. weather) else ("Failed: " .. weather))
-        if ok then
-            fb_social_post("Enki Weather", "Leonida Weather Advisory: Conditions shifted to " .. weather .. ".")
+        local key = string.upper(weather)
+        local hash = ENKI_WEATHER_MAP[key]
+        local ok = false
+        if hash ~= nil then
+            ok = ViseHelpers.set_curr_weather_state(hash, hash, 1.0, true)
         end
+        if not ok then
+            ok = ViseHelpers.set_weather(weather, 1.0)
+        end
+        hud_toast("Enki", if ok then ("Weather -> " .. weather) else ("Failed: " .. weather))
     end
 end
 
@@ -1249,8 +1188,6 @@ local function dispatch_command(q: QueuedCmd)
     local cmd = q.cmd
     if cmd == "toast" and type(q.msg) == "string" then
         hud_toast("FruitBowl", q.msg)
-    elseif cmd == "sync_pins" then
-        sync_pinned_tiles(q.pin1, q.pin2)
 
     -- Matcha
     elseif cmd == "matcha_heal" then
@@ -1332,6 +1269,19 @@ local function dispatch_command(q: QueuedCmd)
         fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
         hud_toast("Ammu-Nation", "Delivered Coil Shocker!")
 
+    -- vcOS Third-Party Control Panel sync via vise.storage
+    elseif cmd == "vcos_cfg" then
+        if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
+            if type(q.filter) == "number" then
+                pcall(vise.storage.set, "vcos_scan_filter", q.filter)
+            end
+            if type(q.radius) == "number" then
+                pcall(vise.storage.set, "vcos_scan_radius", q.radius)
+            end
+        end
+        local flabel = if q.filter == 1 then "Peds Only" elseif q.filter == 2 then "Vehicles Only" else "All Targets"
+        hud_toast("vcOS", string.format("%s | %dm", flabel, math.floor(q.radius or 14)))
+
     -- Catfish (Ped & Animal Spawner + Safe Nearby Ped Clothing Control)
     elseif cmd == "catfish_spawn" and type(q.model) == "string" then
         do_catfish_spawn(q.model)
@@ -1373,8 +1323,6 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
         local cmd: string? = nil
         local msg: string? = nil
         local weather: string? = nil
-        local pin1: string? = nil
-        local pin2: string? = nil
         local hour: number? = nil
         local level: number? = nil
         local on_val: boolean? = nil
@@ -1383,13 +1331,13 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
         local amount: number? = nil
         local slot: string? = nil
         local idx: number? = nil
+        local filter: number? = nil
+        local radius: number? = nil
 
         if type(payload) == "table" then
             if type(payload.cmd) == "string" then cmd = payload.cmd end
             if type(payload.msg) == "string" then msg = payload.msg end
             if type(payload.weather) == "string" then weather = payload.weather end
-            if type(payload.pin1) == "string" then pin1 = payload.pin1 end
-            if type(payload.pin2) == "string" then pin2 = payload.pin2 end
             if type(payload.hour) == "number" then hour = payload.hour end
             if type(payload.level) == "number" then level = payload.level end
             if type(payload.on) == "boolean" then on_val = payload.on end
@@ -1398,12 +1346,12 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             if type(payload.amount) == "number" then amount = payload.amount end
             if type(payload.slot) == "string" then slot = payload.slot end
             if type(payload.idx) == "number" then idx = payload.idx end
+            if type(payload.filter) == "number" then filter = payload.filter end
+            if type(payload.radius) == "number" then radius = payload.radius end
         elseif type(payload) == "string" then
             cmd = parse_json_str(payload, "cmd")
             msg = parse_json_str(payload, "msg")
             weather = parse_json_str(payload, "weather")
-            pin1 = parse_json_str(payload, "pin1")
-            pin2 = parse_json_str(payload, "pin2")
             hour = parse_json_num(payload, "hour")
             level = parse_json_num(payload, "level")
             model = parse_json_str(payload, "model")
@@ -1411,6 +1359,8 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             amount = parse_json_num(payload, "amount")
             slot = parse_json_str(payload, "slot")
             idx = parse_json_num(payload, "idx")
+            filter = parse_json_num(payload, "filter")
+            radius = parse_json_num(payload, "radius")
             if string.find(payload, '"on"%s*:%s*true') ~= nil then
                 on_val = true
             elseif string.find(payload, '"on"%s*:%s*false') ~= nil then
@@ -1423,8 +1373,6 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
                 cmd = cmd,
                 msg = msg,
                 weather = weather,
-                pin1 = pin1,
-                pin2 = pin2,
                 hour = hour,
                 level = level,
                 on = on_val,
@@ -1433,6 +1381,8 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
                 amount = amount,
                 slot = slot,
                 idx = idx,
+                filter = filter,
+                radius = radius,
             })
         end
     end)
@@ -1452,11 +1402,6 @@ vise.on_tick(function(dt: number)
             if retry_timer <= 0.0 then
                 retry_timer = 3.0
                 register_base_tiles()
-                if base_registered and pending_pins ~= nil then
-                    local pins = pending_pins
-                    pending_pins = nil
-                    sync_pinned_tiles(pins.pin1, pins.pin2)
-                end
             end
         end
     end
@@ -1525,13 +1470,6 @@ end)
 vise.on_unload(function()
     active_hop = nil
     wanted_clear_timer = 0.0
-
-    for _, hid in ipairs(pinned_home_ids) do
-        pcall(function()
-            GameUI.phone.remove("app", hid)
-        end)
-    end
-    table.clear(pinned_home_ids)
 
     if store_home_id ~= nil then
         pcall(function()

@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "id": "lethaltoast.fruitbowl",
   "name": "FruitBowl",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "author": "lethaltoast",
-  "description": "FruitBowl v1.2.1 (Vodka port of FruitBasket for GTA VI 1.0.2.1) + iFruit Companion for 1:1 real smartphone control.",
+  "description": "FruitBowl v1.2.2 (Vodka port of FruitBasket for GTA VI 1.0.2.1) + iFruit Companion for 1:1 real smartphone control. Requires VISE v0.9.5+.",
   "game": "gtavi",
   "gameVersion": "1.0.2.1",
   "category": "Gameplay & UI",
   "repository": "https://github.com/lethaltoast/FruitBowl",
-  "releaseAsset": "FruitBowl-v1.2.1-PortWatch.zip",
+  "releaseAsset": "FruitBowl-v1.2.2-PortWatch.zip",
   "installTarget": "vodka-mods",
   "files": [
     "FruitBowl/install-fruitbowl.ps1",
@@ -26,9 +26,10 @@
   "dependencies": [
     {
       "id": "vise",
-      "name": "VISE (VI Script Engine)",
+      "name": "VISE (VI Script Engine) v0.9.5+",
+      "version": ">=0.9.5",
       "required": true,
-      "notes": "Required for Luau native execution (vise-luau.asi + scripts/lib/vise_helpers.luau)."
+      "notes": "Requires VISE v0.9.5+ for Luau native execution, updated 0x4C4150xx phone tile IDs, and ABI 1.10 features."
     }
   ],
   "optionalIntegrations": [
