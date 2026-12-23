@@ -28,6 +28,15 @@ static LAST_RT_COUNT: AtomicU32 = AtomicU32::new(0);
 static ACTIVE_CLIENTS: AtomicU32 = AtomicU32::new(0);
 static LAST_W: AtomicU32 = AtomicU32::new(0);
 static LAST_H: AtomicU32 = AtomicU32::new(0);
+static STREAM_TARGET_FPS: AtomicU32 = AtomicU32::new(30);
+static STREAM_JPEG_QUALITY: AtomicU32 = AtomicU32::new(65);
+
+fn shm_stream_opts() -> (u32, u32) {
+    (
+        STREAM_TARGET_FPS.load(Ordering::Relaxed),
+        STREAM_JPEG_QUALITY.load(Ordering::Relaxed),
+    )
+}
 static SEEN_SINCE_UNLOCK: AtomicBool = AtomicBool::new(false);
 
 static UNLOCK_MS: AtomicU64 = AtomicU64::new(0);
@@ -260,7 +269,7 @@ struct SharedFrameHeader {
     width: AtomicU32,
     height: AtomicU32,
     jpeg_len: AtomicU32,
-    _pad1: u32,
+    asi_stream_opts: AtomicU32,
 }
 
 #[link(name = "kernel32")]
@@ -604,9 +613,30 @@ pub(crate) fn on_present(
         }
     }
 
-    // Throttle capture to ~30 FPS (every 32 ms) to keep GPU/CPU overhead negligible.
+    // Sync dynamic FPS / quality opts from companion shared memory.
+    if let Some(hdr) = shm_header() {
+        let opts = hdr.asi_stream_opts.load(Ordering::Relaxed);
+        let f = opts & 0xFF;
+        if f == 15 || f == 30 || f == 60 {
+            STREAM_TARGET_FPS.store(f, Ordering::Relaxed);
+        }
+        let q = (opts >> 8) & 0xFF;
+        let q_val = match q {
+            1 => 45,
+            3 => 85,
+            _ => 65,
+        };
+        STREAM_JPEG_QUALITY.store(q_val, Ordering::Relaxed);
+    }
+    // Throttle capture dynamically from companion `asi_stream_opts` (default ~30 FPS / 32 ms).
+    let (target_fps, _q_preset) = shm_stream_opts();
+    let min_interval_ms: u64 = match target_fps {
+        15 => 66,
+        60 => 16,
+        _ => 32,
+    };
     let now = Instant::now();
-    if now.duration_since(rb.last_capture).as_millis() < 32 {
+    if (now.duration_since(rb.last_capture).as_millis() as u64) < min_interval_ms {
         return;
     }
     rb.last_capture = now;

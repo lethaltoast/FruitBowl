@@ -1,8 +1,19 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl v1.2.2 (Vodka Port of FruitBasket) + iFruit Companion
+# FruitBowl v1.2.3 (Vodka Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.2.2** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale! **Requires VISE v0.9.5+.**
+**FruitBowl v1.2.3** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale! **Requires VISE v0.9.8+.**
+
+> [!NOTE]
+> **What's New in v1.2.3**
+> - **Smart Multi-Level Stow / Lock + Tighter Auto-Lock:** Frame-counter-gated `B`-press tracking prevents accidental crouching or pause menus when locking/stowing, and `650 ms` visibility decay locks your real phone promptly when stowed.
+> - **4 ms Latest-Frame-Wins MJPEG Pump:** Reduced `wait_frame` poll interval from `16 ms` to `4 ms` for noticeably snappier live streaming.
+> - **Dynamic Target FPS & Stream Quality:** Switch between `15 / 30 / 60 FPS` and `Low / Balanced / High` presets with live **FPS / RTT** stats inside a condensed `<select>` Settings sheet.
+> - **Android / iOS Nav Style Toggle:** Choose between classic Android buttons or a minimal **iOS gesture pill bar** (tap = Back, hold = Action, swipe up = Lock) with immersive fullscreen support.
+> - **Tiered Haptic Feedback:** Subtle taps, unlock/lock pulses, incoming SMS buzzes, and call ring patterns via `navigator.vibrate` (toggleable in Settings).
+> - **Light / Dark Theme Sync + GitHub Update Check:** High-contrast Light and Dark mode synced across the web-phone and FruitBowl apps, plus live release update alerts from `lethaltoast/FruitBowl`.
+> - **vcOS App Sync & Scroll Fix:** Live `vise.events` filter/radius sync between FruitBowl and `vcOS`, plus fixed vcOS subpage refresh and scrolling.
+> - **VISE v0.9.8+ Support:** Updated dependency for the latest VISE release.
 
 > [!IMPORTANT]
 > **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) - Creator of FruitBasket**

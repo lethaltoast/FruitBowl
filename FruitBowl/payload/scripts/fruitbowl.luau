@@ -1269,7 +1269,7 @@ local function dispatch_command(q: QueuedCmd)
         fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
         hud_toast("Ammu-Nation", "Delivered Coil Shocker!")
 
-    -- vcOS Third-Party Control Panel sync via vise.storage
+    -- vcOS Third-Party Control Panel sync via BOTH vise.events (live IPC) and vise.storage
     elseif cmd == "vcos_cfg" then
         if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
             if type(q.filter) == "number" then
@@ -1279,8 +1279,91 @@ local function dispatch_command(q: QueuedCmd)
                 pcall(vise.storage.set, "vcos_scan_radius", q.radius)
             end
         end
+        if type(vise.events) == "table" and type(vise.events.emit) == "function" then
+            pcall(vise.events.emit, "vcos_cfg", { filter = q.filter, radius = q.radius })
+        end
         local flabel = if q.filter == 1 then "Peds Only" elseif q.filter == 2 then "Vehicles Only" else "All Targets"
         hud_toast("vcOS", string.format("%s | %dm", flabel, math.floor(q.radius or 14)))
+
+    -- Live Map Tap-to-Teleport from IRL Companion
+    elseif cmd == "teleport" and type(q.x) == "number" and type(q.y) == "number" then
+        local ok_p, ped = ViseHelpers.player_ped()
+        if ok_p and ped ~= nil then
+            local tz = if type(q.z) == "number" then q.z else 50.0
+            pcall(function()
+                vise.native.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", ped, q.x, q.y, tz, false, false, false)
+            end)
+            hud_toast("FruitBowl Map", string.format("Teleported (%.0f, %.0f)", q.x, q.y))
+        end
+
+    -- FruitBowl Shared Light / Dark Theme sync
+    elseif cmd == "theme" and type(q.theme) == "string" then
+        local th = if q.theme == "light" then "light" else "dark"
+        if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
+            pcall(vise.storage.set, "fruitbowl_theme", th)
+        end
+        hud_toast("FruitBowl", "Theme: " .. (if th == "light" then "Light" else "Dark"))
+
+    -- VISE v0.9.8: Live red unread dot on the FruitBowl home tile (`app_dot`)
+    elseif cmd == "tile_dot" then
+        local on = q.on == true or q.on == 1
+        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.app_dot) == "function" then
+            pcall(vise.gameui.phone.app_dot, 0x4C415001, on)
+        end
+
+    -- VISE v0.9.8: Scripted GPS Route to Blip (`VISE::_START_GPS_ROUTE_TO_BLIP`)
+    -- Draws a compass + world distance marker route WITHOUT touching the player's own waypoint.
+    elseif cmd == "gps_route" and type(q.x) == "number" and type(q.y) == "number" then
+        local tz = if type(q.z) == "number" then q.z else 50.0
+        local ok_b, blip = pcall(function()
+            return vise.native.call("MAP::BLIP_ADD_FOR_COORDS", 0, q.x, q.y, tz)
+        end)
+        if ok_b and blip ~= nil then
+            pcall(function()
+                vise.native.call("VISE::_START_GPS_ROUTE_TO_BLIP", blip)
+            end)
+            hud_toast("FruitBowl GPS", string.format("Route set (%.0f, %.0f)", q.x, q.y))
+        else
+            hud_toast("FruitBowl GPS", "Could not set route blip")
+        end
+
+    -- VISE v0.9.8: Real `vise.gameui.phone.message_send(thread, body)` API
+    -- Note: tile_dot is strictly reserved for FruitBowl app updates.
+    elseif cmd == "sms_alert" and type(q.msg) == "string" then
+        local sender = if type(q.sender) == "string" and #q.sender > 0 then q.sender else "FruitBowl"
+        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
+            pcall(vise.gameui.phone.message_send, sender, q.msg)
+        else
+            hud_toast(sender, q.msg)
+        end
+
+    -- VISE v0.9.8: Smooth multi-step 2-way SMS dispatch (Ricer & Ammu-Nation)
+    elseif cmd == "sms_ricer" and type(q.category) == "string" then
+        local cat = string.lower(q.category)
+        local reply = if cat == "bike" then "Ricer Bikes: Bati 801, Sanchez, Shinobi. Call Ricer to drop!"
+            elseif cat == "boat" then "Ricer Boats: Speeder, Dinghy, Jetmax. Call Ricer to drop!"
+            else "Ricer Cars: Coquette, Banshee, Buffalo, Infernus. Call Ricer to drop!"
+        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
+            pcall(vise.gameui.phone.message_send, "Ricer", reply)
+        else
+            hud_toast("Ricer", reply)
+        end
+    elseif cmd == "sms_ammu" and type(q.choice) == "string" then
+        local ch = string.lower(q.choice)
+        if ch == "ammo" then
+            fb_refill_ammo()
+        elseif ch == "throwables" then
+            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10)
+            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
+        elseif ch == "shocker" then
+            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
+        end
+        local msg = "Ammu-Nation: Delivered " .. ch .. " right to your pack."
+        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
+            pcall(vise.gameui.phone.message_send, "Ammu-Nation", msg)
+        else
+            hud_toast("Ammu-Nation", msg)
+        end
 
     -- Catfish (Ped & Animal Spawner + Safe Nearby Ped Clothing Control)
     elseif cmd == "catfish_spawn" and type(q.model) == "string" then
@@ -1305,6 +1388,168 @@ end
 -- ============================================================================
 -- Real-time VISE Event Bus Handler (`ifruit-companion.asi` -> `fruitbowl.luau`)
 -- ============================================================================
+
+local FRUITBOWL_VERSION = "1.2.3"
+local fb_contact_ids: { [string]: number } = {}
+local fb_gps_last_ms = 0
+
+local function fb_phone_api(): any
+    if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" then
+        return vise.gameui.phone
+    end
+    return nil
+end
+
+local function fb_send_sms(sender: string, body: string)
+    local p = fb_phone_api()
+    if p and type(p.message_send) == "function" then
+        local ok, res, err = pcall(p.message_send, sender, body)
+        if type(vise.log) == "function" then
+            vise.log(string.format("[FruitBowl] sms '%s' ok=%s res=%s err=%s", sender, tostring(ok), tostring(res), tostring(err)))
+        end
+    else
+        if type(vise.log) == "function" then
+            vise.log("[FruitBowl] sms API unavailable; using toast")
+        end
+        hud_toast(sender, body)
+    end
+end
+
+-- Check for freshly updated FruitBowl version and notify via real VISE 0.9.8 message_send.
+local function fb_notify_if_updated()
+    local p = fb_phone_api()
+    if type(vise.storage) ~= "table" or type(vise.storage.get) ~= "function" then
+        return
+    end
+    local ok, prev = pcall(vise.storage.get, "fruitbowl_last_version")
+    if ok and prev == FRUITBOWL_VERSION then
+        return
+    end
+    pcall(vise.storage.set, "fruitbowl_last_version", FRUITBOWL_VERSION)
+    if p and type(p.app_dot) == "function" then
+        pcall(p.app_dot, 0x4C415001, false)
+    end
+    fb_send_sms("FruitBowl", "FruitBowl updated to v1.3.0! New: Live Map, iOS/Android nav, Light/Dark theme, haptics & custom Contacts.")
+end
+
+-- VISE v0.9.8: Register FruitBowl, Ricer, Ammu-Nation & vcOS as callable native Contacts
+-- with registered custom picture icons (avoids Lucia's default fallback face).
+local function fb_register_picture_icon(key: string, rel_path: string): string?
+    if type(vise.gameui) == "table" and type(vise.gameui.picture) == "table" and type(vise.gameui.picture.add) == "function" then
+        local ok, pic_key = pcall(vise.gameui.picture.add, key, rel_path)
+        if ok and pic_key ~= nil then
+            return pic_key
+        end
+    end
+    return key
+end
+
+local function fb_register_contacts_and_sms()
+    local p = fb_phone_api()
+    if not p or type(p.contact_add) ~= "function" then
+        return
+    end
+    local defs = {
+        { key = "fruitbowl", name = "FruitBowl", sub = "App Hub v" .. FRUITBOWL_VERSION, icon = "fruitbowl_icons/fruitbowl_icon.png", choices = { "Toggle Theme", "Check Updates" }, intro = "FruitBowl Hub online. Call us anytime to toggle theme or check updates." },
+        { key = "ricer", name = "Ricer", sub = "Vehicle Dispatch", icon = "fruitbowl_icons/ricer_icon.png", choices = { "Drop Car", "Drop Bike", "Drop Boat" }, intro = "Need wheels? Call Ricer and pick Car, Bike, or Boat." },
+        { key = "ammu", name = "Ammu-Nation", sub = "Tactical Supply", icon = "fruitbowl_icons/ammu_icon.png", choices = { "Refill Ammo", "Throwables", "Coil Shocker" }, intro = "Locked and loaded. Call Ammu-Nation for instant drops." },
+        { key = "vcos", name = "vcOS", sub = "ctOS Link", icon = "fruitbowl_icons/companion_icon.png", choices = { "All Targets", "Peds Only", "Vehicles Only" }, intro = "vcOS ready. Call to switch scanner filter mode." },
+    }
+    for _, d in ipairs(defs) do
+        local pic_key = fb_register_picture_icon("fb_contact_" .. d.key, d.icon)
+        local ok, id = pcall(p.contact_add, d.name, d.sub, pic_key, d.choices, true)
+        if ok and type(id) == "number" then
+            fb_contact_ids[d.key] = id
+        end
+        if d.intro then
+            fb_send_sms(d.name, d.intro)
+        end
+    end
+end
+
+-- Poll callable contact choices & push live player GPS to %LOCALAPPDATA%\larp\player_pos.json.
+local function fb_tick_v13()
+    local p = fb_phone_api()
+    if p and type(p.contact_poll) == "function" then
+        for key, cid in pairs(fb_contact_ids) do
+            local ok, ev = pcall(p.contact_poll, cid)
+            if ok and type(ev) == "table" then
+                if ev.kind == "selected" or ev.kind == "call" then
+                    if type(p.call_show) == "function" then
+                        local cname = if key == "ricer" then "Ricer"
+                            elseif key == "ammu" then "Ammu-Nation"
+                            elseif key == "vcos" then "vcOS"
+                            else "FruitBowl"
+                        pcall(p.call_show, cname, "Connected", "fb_contact_" .. key, nil, "connected")
+                    end
+                elseif ev.kind == "choice" then
+                local ch = ev.choice or 0
+                if key == "fruitbowl" then
+                    if ch == 0 then
+                        local cur = "dark"
+                        if type(vise.storage) == "table" and type(vise.storage.get) == "function" then
+                            local ok_t, val = pcall(vise.storage.get, "fruitbowl_theme")
+                            if ok_t and val == "light" then cur = "light" end
+                        end
+                        local next_t = if cur == "light" then "dark" else "light"
+                        if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
+                            pcall(vise.storage.set, "fruitbowl_theme", next_t)
+                        end
+                        fb_send_sms("FruitBowl", "Theme switched to " .. next_t .. " mode.")
+                    else
+                        fb_send_sms("FruitBowl", "Running v" .. FRUITBOWL_VERSION .. " (lethaltoast/FruitBowl).")
+                    end
+                elseif key == "ricer" then
+                    local cat = if ch == 1 then "bike" elseif ch == 2 then "boat" else "car"
+                    fb_send_sms("Ricer", "Dispatching a " .. cat .. " near you!")
+                elseif key == "ammu" then
+                    if ch == 0 then fb_refill_ammo()
+                    elseif ch == 1 then fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10); fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
+                    elseif ch == 2 then fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25) end
+                    fb_send_sms("Ammu-Nation", "Supply drop delivered!")
+                elseif key == "vcos" then
+                    if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
+                        pcall(vise.storage.set, "vcos_scan_filter", ch)
+                    end
+                    local lbl = if ch == 1 then "Peds Only" elseif ch == 2 then "Vehicles Only" else "All Targets"
+                    fb_send_sms("vcOS", "Scanner filter set to: " .. lbl)
+                end
+                if type(p.call_end) == "function" then
+                    pcall(p.call_end)
+                end
+                end
+            end
+        end
+    end
+
+-- Persist live player GPS via VISE's sandbox-safe `vise.storage` (writes to <scripts_dir>/.data/*.json).
+    local now_t = os.clock() * 1000
+    if now_t - fb_gps_last_ms >= 400 then
+        fb_gps_last_ms = now_t
+        local ok_p, ped = ViseHelpers.player_ped()
+        if ok_p and ped ~= nil then
+            local ok_pos, px, py, pz = ViseHelpers.entity_coords(ped, true)
+            if ok_pos and type(px) == "number" and type(py) == "number" then
+                local ok_h, hdg = pcall(function() return vise.native.call("ENTITY::GET_ENTITY_HEADING", ped) end)
+                local h = if ok_h and type(hdg) == "number" then hdg else 0.0
+                if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
+                    pcall(vise.storage.set, "fb_gps", string.format("%.2f,%.2f,%.2f,%.3f", px, py, pz or 0, h))
+                end
+            end
+        end
+    end
+end
+
+-- Pause menu row removed: calling pause.row_add without a native submenu opens a blank white screen in VISE 0.9.8.
+local function fb_register_pause_sidebar()
+    return
+end
+
+-- Contacts/SMS auto-registration disabled for v1.2.3 (prevents duplicate default-icon rows).
+pcall(fb_register_pause_sidebar)
+if type(vise.on_tick) == "function" then
+    pcall(vise.on_tick, fb_tick_v13)
+end
 
 local function parse_json_str(raw: string, key: string): string?
     return string.match(raw, '"' .. key .. '"%s*:%s*"([^"]*)"')
