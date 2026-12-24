@@ -1,16 +1,17 @@
 ﻿<#
 .SYNOPSIS
-  1-Click Interactive Installer & Feature Picker for FruitBowl v1.2.0 + iFruit Companion (GTA VI / Vodka / VISE).
+  1-Click Interactive Installer & Feature Picker for FruitBowl v1.2.4 + iFruit Companion (Vodka, PengVIn, VIctory-Bogdy, larp-more-better).
 .DESCRIPTION
-  Re-runnable anytime from <VodkaDir>\mods\FruitBowl\install-fruitbowl.ps1 (or from an extracted FruitBowl\ folder):
+  Multi-select runner chooser supporting Vodka, PengVIn (Windows/Proton), VIctory-Bogdy, and larp-more-better (LMB / CNF).
+  Re-runnable anytime from <RunnerDir>\mods\FruitBowl\install-fruitbowl.ps1 (or from an extracted FruitBowl\ folder):
   - [1] Install / Update FruitBowl 3D Hub & Apps (Choose Full [Default], Core + Companion, or VISE Apps Only)
-  - [2] Run Vodka Patcher (patch-vodka-phone.ps1) for live flat-portrait iFruit Companion phone streaming
+  - [2] Run Vodka Patcher (Vodka only) for live flat-portrait iFruit Companion phone streaming
   - [3] Configure Companion Network Mode (Local Wi-Fi HTTP / Local Wi-Fi HTTPS / Tailscale HTTPS)
   - [4] Uninstall FruitBowl cleanly (preserves VISE and all other mods)
-  Auto-detects Vodka, VISE, and optional third-party mods (SumoNoir Achievements, GTA-VI-Spotify-Radio).
 #>
 param(
     [string]$VodkaDir = "",
+    [string[]]$TargetDirs = @(),
     [switch]$InstallOnly,
     [switch]$PatchVodka,
     [switch]$SkipPatch,
@@ -22,6 +23,129 @@ param(
 
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+function Discover-Runners {
+    $found = @()
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    $addCandidate = {
+        param([string]$Label, [string]$Path, [string]$Kind)
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        if (-not (Test-Path $Path)) { return }
+        $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
+        if (Test-Path (Join-Path $full "target\release")) {
+            $full = Join-Path $full "target\release"
+        }
+        if (-not $seen.Add($full)) { return }
+        $hasVise = (Test-Path (Join-Path $full "plugins\vise-luau.asi")) -or (Test-Path (Join-Path $full "vise_core.dll"))
+        $script:discoveredTmp += [PSCustomObject]@{
+            Label   = $Label
+            Kind    = $Kind
+            Path    = $full
+            HasVise = $hasVise
+        }
+    }
+    $script:discoveredTmp = @()
+
+    # Check AmericasLauncher config.json if present
+    $alCfgPath = Join-Path $env:LOCALAPPDATA "AmericasLauncher\config.json"
+    if (Test-Path $alCfgPath) {
+        try {
+            $c = Get-Content $alCfgPath -Raw | ConvertFrom-Json
+            if ($c.VodkaInstallDir)    { & $addCandidate "Vodka" $c.VodkaInstallDir "vodka" }
+            if ($c.ReVIctoryFolder)    { & $addCandidate "VIctory - Bogdy" $c.ReVIctoryFolder "victory-bogdy" }
+            if ($c.CnfCommunityFolder) { & $addCandidate "larp-more-better (CNF Community)" $c.CnfCommunityFolder "lmb" }
+            if ($c.CnfFolder)          { & $addCandidate "larp-more-better (CNF)" $c.CnfFolder "lmb" }
+            if ($c.PlayerRunnerFolders) {
+                foreach ($pf in $c.PlayerRunnerFolders) { & $addCandidate "Custom Runner" $pf "custom" }
+            }
+        } catch {}
+    }
+
+    # Well-known default locations
+    & $addCandidate "Vodka" "$env:LOCALAPPDATA\AmericasLauncher\sources\vodka\target\release" "vodka"
+    & $addCandidate "Vodka" "$env:LOCALAPPDATA\vodka\target\release" "vodka"
+    & $addCandidate "VIctory - Bogdy" "$env:LOCALAPPDATA\VIctoryBogdy" "victory-bogdy"
+    & $addCandidate "VIctory - Bogdy" "$env:LOCALAPPDATA\AmericasLauncher\sources\victory-bogdy\target\release" "victory-bogdy"
+    & $addCandidate "larp-more-better (LMB)" "$env:LOCALAPPDATA\larp-more-better" "lmb"
+    & $addCandidate "larp-more-better (LMB)" "$env:LOCALAPPDATA\AmericasLauncher\sources\larp-more-better\target\release" "lmb"
+
+    foreach ($root in @($env:LOCALAPPDATA, $env:USERPROFILE, $env:APPDATA)) {
+        if (-not [string]::IsNullOrWhiteSpace($root) -and (Test-Path $root)) {
+            Get-ChildItem -Path $root -Directory -Filter "PengVIn*" -ErrorAction SilentlyContinue | ForEach-Object {
+                & $addCandidate "PengVIn ($($_.Name))" $_.FullName "pengvin"
+            }
+            Get-ChildItem -Path $root -Directory -Filter "*more-better*" -ErrorAction SilentlyContinue | ForEach-Object {
+                & $addCandidate "larp-more-better ($($_.Name))" $_.FullName "lmb"
+            }
+        }
+    }
+
+    return $script:discoveredTmp
+}
+
+function Select-RunnerTargets {
+    param([string]$InputDir, [string[]]$ExplicitTargets)
+
+    if ($ExplicitTargets -and $ExplicitTargets.Count -gt 0) {
+        $list = @()
+        foreach ($d in $ExplicitTargets) {
+            if (Test-Path $d) {
+                $p = (Resolve-Path $d).Path
+                if (Test-Path (Join-Path $p "target\release")) { $p = Join-Path $p "target\release" }
+                $list += [PSCustomObject]@{ Label = (Split-Path -Leaf $p); Kind = "custom"; Path = $p; HasVise = (Test-Path (Join-Path $p "plugins\vise-luau.asi")) }
+            }
+        }
+        return $list
+    }
+    if (-not [string]::IsNullOrWhiteSpace($InputDir)) {
+        $paths = Resolve-VodkaPaths -InputDir $InputDir
+        return @([PSCustomObject]@{ Label = "Specified Dir"; Kind = "vodka"; Path = $paths.ReleaseDir; HasVise = (Test-Path (Join-Path $paths.ReleaseDir "plugins\vise-luau.asi")) })
+    }
+
+    $detected = @(Discover-Runners)
+    Write-Host "  Detected Runners (Vodka / PengVIn / VIctory-Bogdy / larp-more-better):" -ForegroundColor Cyan
+    if ($detected.Count -eq 0) {
+        Write-Host "    (None auto-detected — enter a custom path below)" -ForegroundColor Yellow
+    } else {
+        for ($i = 0; $i -lt $detected.Count; $i++) {
+            $r = $detected[$i]
+            $vTag = if ($r.HasVise) { "[VISE OK]" } else { "[VISE MISSING]" }
+            $vCol = if ($r.HasVise) { "Green" } else { "Yellow" }
+            Write-Host ("    [{0}] {1,-34} {2}  {3}" -f ($i + 1), $r.Label, $vTag, $r.Path) -ForegroundColor $vCol
+        }
+    }
+    Write-Host "    [A] All detected runners" -ForegroundColor White
+    Write-Host "    [C] Add custom runner folder" -ForegroundColor DarkGray
+    Write-Host ""
+    $pick = Read-Host "Select runner(s) e.g. 1,2 or A or C (Enter = 1)"
+    $pick = $pick.Trim()
+
+    $selected = @()
+    if ([string]::IsNullOrWhiteSpace($pick) -and $detected.Count -gt 0) {
+        $selected += $detected[0]
+    } elseif ($pick.ToUpper() -eq "A") {
+        $selected = $detected
+    } elseif ($pick.ToUpper() -eq "C") {
+        $cp = Read-Host "Enter full path to runner folder (contains plugins\ and scripts\)"
+        if (-not [string]::IsNullOrWhiteSpace($cp) -and (Test-Path $cp)) {
+            $p = (Resolve-Path $cp).Path
+            $selected += [PSCustomObject]@{ Label = "Custom"; Kind = "custom"; Path = $p; HasVise = (Test-Path (Join-Path $p "plugins\vise-luau.asi")) }
+        }
+    } else {
+        foreach ($tok in ($pick -split ",")) {
+            $idx = 0
+            if ([int]::TryParse($tok.Trim(), [ref]$idx) -and $idx -ge 1 -and $idx -le $detected.Count) {
+                $selected += $detected[$idx - 1]
+            }
+        }
+    }
+
+    if ($selected.Count -eq 0) {
+        throw "No valid runner folder selected. Re-run and pass -VodkaDir <path> or -TargetDirs <path1>,<path2>."
+    }
+    return $selected
+}
 
 function Resolve-VodkaPaths {
     param([string]$InputDir)
@@ -387,11 +511,12 @@ function Set-InstallProfile {
 
 Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "  FruitBowl v1.2.0 + iFruit Companion — Installer & Feature Hub" -ForegroundColor Cyan
+Write-Host "  FruitBowl v1.2.4 + iFruit Companion — Multi-Runner Installer" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
-$paths = Resolve-VodkaPaths -InputDir $VodkaDir
+$selectedRunners = @(Select-RunnerTargets -InputDir $VodkaDir -ExplicitTargets $TargetDirs)
+$paths = Resolve-VodkaPaths -InputDir $selectedRunners[0].Path
 $VodkaReleaseDir = $paths.ReleaseDir
 $VodkaSourceRoot = $paths.SourceRoot
 
@@ -400,7 +525,10 @@ Show-EnvironmentStatus -VodkaReleaseDir $VodkaReleaseDir -VodkaSourceRoot $Vodka
 # Non-interactive / CLI flag mode
 if ($InstallOnly -or $PatchVodka -or $SkipPatch -or -not [string]::IsNullOrWhiteSpace($NetworkMode) -or -not [string]::IsNullOrWhiteSpace($Profile)) {
     Write-Host ""
-    Install-FruitBowlPayload -VodkaReleaseDir $VodkaReleaseDir
+    foreach ($r in $selectedRunners) {
+        Write-Host "--- Installing into: $($r.Label) ($($r.Path)) ---" -ForegroundColor Cyan
+        Install-FruitBowlPayload -VodkaReleaseDir $r.Path
+    }
     $effectiveProfile = if ([string]::IsNullOrWhiteSpace($Profile)) { "Full" } else { $Profile }
     Set-InstallProfile -ProfileName $effectiveProfile
     if (-not [string]::IsNullOrWhiteSpace($NetworkMode)) {
@@ -410,7 +538,7 @@ if ($InstallOnly -or $PatchVodka -or $SkipPatch -or -not [string]::IsNullOrWhite
         Invoke-VodkaPatcher -VodkaReleaseDir $VodkaReleaseDir -VodkaSourceRoot $VodkaSourceRoot
     }
     Write-Host ""
-    Write-Host "[FruitBowl] Done! Launch GTA VI via Americas Launcher / Vodka and open your in-game phone." -ForegroundColor Green
+    Write-Host "[FruitBowl] Done! Installed into $($selectedRunners.Count) runner(s)." -ForegroundColor Green
     Write-Host ""
     exit 0
 }
@@ -433,7 +561,10 @@ while ($true) {
         "1" {
             Write-Host ""
             Set-InstallProfile -ProfileName ""
-            Install-FruitBowlPayload -VodkaReleaseDir $VodkaReleaseDir
+            foreach ($r in $selectedRunners) {
+                Write-Host "--- Installing into: $($r.Label) ($($r.Path)) ---" -ForegroundColor Cyan
+                Install-FruitBowlPayload -VodkaReleaseDir $r.Path
+            }
         }
         "2" {
             Write-Host ""
@@ -446,7 +577,9 @@ while ($true) {
             Write-Host ""
             $uninstaller = Join-Path $scriptDir "uninstall-fruitbowl.ps1"
             if (Test-Path $uninstaller) {
-                & $uninstaller -VodkaDir $VodkaReleaseDir
+                foreach ($r in $selectedRunners) {
+                    & $uninstaller -VodkaDir $r.Path
+                }
             } else {
                 Write-Host "[FruitBowl] uninstall-fruitbowl.ps1 not found." -ForegroundColor Red
             }
@@ -454,7 +587,7 @@ while ($true) {
         }
         "Q" {
             Write-Host ""
-            Write-Host "[FruitBowl] Goodbye! Launch GTA VI via Americas Launcher / Vodka and enjoy FruitBowl v1.2.0." -ForegroundColor Green
+            Write-Host "[FruitBowl] Goodbye! Enjoy FruitBowl v1.2.4." -ForegroundColor Green
             Write-Host ""
             exit 0
         }
