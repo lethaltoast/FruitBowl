@@ -1278,12 +1278,16 @@ local function dispatch_command(q: QueuedCmd)
             if type(q.radius) == "number" then
                 pcall(vise.storage.set, "vcos_scan_radius", q.radius)
             end
+            if type(q.ui_scale) == "number" then
+                pcall(vise.storage.set, "vcos_ui_scale", q.ui_scale)
+            end
         end
         if type(vise.events) == "table" and type(vise.events.emit) == "function" then
-            pcall(vise.events.emit, "vcos_cfg", { filter = q.filter, radius = q.radius })
+            pcall(vise.events.emit, "vcos_cfg", { filter = q.filter, radius = q.radius, ui_scale = q.ui_scale })
         end
         local flabel = if q.filter == 1 then "Peds Only" elseif q.filter == 2 then "Vehicles Only" else "All Targets"
-        hud_toast("vcOS", string.format("%s | %dm", flabel, math.floor(q.radius or 14)))
+        local slabel = if type(q.ui_scale) == "number" then string.format(" | %d%%", math.floor(q.ui_scale)) else ""
+        hud_toast("vcOS", string.format("%s | %dm%s", flabel, math.floor(q.radius or 14), slabel))
 
     -- Live Map Tap-to-Teleport from IRL Companion
     elseif cmd == "teleport" and type(q.x) == "number" and type(q.y) == "number" then
@@ -1468,88 +1472,8 @@ local function fb_register_contacts_and_sms()
 end
 
 -- Poll callable contact choices & push live player GPS to %LOCALAPPDATA%\larp\player_pos.json.
-local function fb_tick_v13()
-    local p = fb_phone_api()
-    if p and type(p.contact_poll) == "function" then
-        for key, cid in pairs(fb_contact_ids) do
-            local ok, ev = pcall(p.contact_poll, cid)
-            if ok and type(ev) == "table" then
-                if ev.kind == "selected" or ev.kind == "call" then
-                    if type(p.call_show) == "function" then
-                        local cname = if key == "ricer" then "Ricer"
-                            elseif key == "ammu" then "Ammu-Nation"
-                            elseif key == "vcos" then "vcOS"
-                            else "FruitBowl"
-                        pcall(p.call_show, cname, "Connected", "fb_contact_" .. key, nil, "connected")
-                    end
-                elseif ev.kind == "choice" then
-                local ch = ev.choice or 0
-                if key == "fruitbowl" then
-                    if ch == 0 then
-                        local cur = "dark"
-                        if type(vise.storage) == "table" and type(vise.storage.get) == "function" then
-                            local ok_t, val = pcall(vise.storage.get, "fruitbowl_theme")
-                            if ok_t and val == "light" then cur = "light" end
-                        end
-                        local next_t = if cur == "light" then "dark" else "light"
-                        if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
-                            pcall(vise.storage.set, "fruitbowl_theme", next_t)
-                        end
-                        fb_send_sms("FruitBowl", "Theme switched to " .. next_t .. " mode.")
-                    else
-                        fb_send_sms("FruitBowl", "Running v" .. FRUITBOWL_VERSION .. " (lethaltoast/FruitBowl).")
-                    end
-                elseif key == "ricer" then
-                    local cat = if ch == 1 then "bike" elseif ch == 2 then "boat" else "car"
-                    fb_send_sms("Ricer", "Dispatching a " .. cat .. " near you!")
-                elseif key == "ammu" then
-                    if ch == 0 then fb_refill_ammo()
-                    elseif ch == 1 then fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10); fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
-                    elseif ch == 2 then fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25) end
-                    fb_send_sms("Ammu-Nation", "Supply drop delivered!")
-                elseif key == "vcos" then
-                    if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
-                        pcall(vise.storage.set, "vcos_scan_filter", ch)
-                    end
-                    local lbl = if ch == 1 then "Peds Only" elseif ch == 2 then "Vehicles Only" else "All Targets"
-                    fb_send_sms("vcOS", "Scanner filter set to: " .. lbl)
-                end
-                if type(p.call_end) == "function" then
-                    pcall(p.call_end)
-                end
-                end
-            end
-        end
-    end
-
--- Persist live player GPS via VISE's sandbox-safe `vise.storage` (writes to <scripts_dir>/.data/*.json).
-    local now_t = os.clock() * 1000
-    if now_t - fb_gps_last_ms >= 400 then
-        fb_gps_last_ms = now_t
-        local ok_p, ped = ViseHelpers.player_ped()
-        if ok_p and ped ~= nil then
-            local ok_pos, px, py, pz = ViseHelpers.entity_coords(ped, true)
-            if ok_pos and type(px) == "number" and type(py) == "number" then
-                local ok_h, hdg = pcall(function() return vise.native.call("ENTITY::GET_ENTITY_HEADING", ped) end)
-                local h = if ok_h and type(hdg) == "number" then hdg else 0.0
-                if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
-                    pcall(vise.storage.set, "fb_gps", string.format("%.2f,%.2f,%.2f,%.3f", px, py, pz or 0, h))
-                end
-            end
-        end
-    end
-end
-
--- Pause menu row removed: calling pause.row_add without a native submenu opens a blank white screen in VISE 0.9.8.
-local function fb_register_pause_sidebar()
-    return
-end
-
--- Contacts/SMS auto-registration disabled for v1.2.3 (prevents duplicate default-icon rows).
-pcall(fb_register_pause_sidebar)
-if type(vise.on_tick) == "function" then
-    pcall(vise.on_tick, fb_tick_v13)
-end
+-- Removed fb_tick_v13 (os.clock() is nil in VISE sandboxed Luau and stopped on_tick!).
+-- Pause menu / Contacts / Live Map tick hooks are disabled so FruitBowl's main on_tick runs cleanly.
 
 local function parse_json_str(raw: string, key: string): string?
     return string.match(raw, '"' .. key .. '"%s*:%s*"([^"]*)"')
@@ -1578,6 +1502,7 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
         local idx: number? = nil
         local filter: number? = nil
         local radius: number? = nil
+        local ui_scale: number? = nil
 
         if type(payload) == "table" then
             if type(payload.cmd) == "string" then cmd = payload.cmd end
@@ -1593,6 +1518,7 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             if type(payload.idx) == "number" then idx = payload.idx end
             if type(payload.filter) == "number" then filter = payload.filter end
             if type(payload.radius) == "number" then radius = payload.radius end
+            if type(payload.ui_scale) == "number" then ui_scale = payload.ui_scale end
         elseif type(payload) == "string" then
             cmd = parse_json_str(payload, "cmd")
             msg = parse_json_str(payload, "msg")
@@ -1606,6 +1532,7 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             idx = parse_json_num(payload, "idx")
             filter = parse_json_num(payload, "filter")
             radius = parse_json_num(payload, "radius")
+            ui_scale = parse_json_num(payload, "ui_scale")
             if string.find(payload, '"on"%s*:%s*true') ~= nil then
                 on_val = true
             elseif string.find(payload, '"on"%s*:%s*false') ~= nil then
@@ -1628,6 +1555,7 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
                 idx = idx,
                 filter = filter,
                 radius = radius,
+                ui_scale = ui_scale,
             })
         end
     end)
