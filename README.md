@@ -1,14 +1,18 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl v1.2.4 (Multi-Runner Port of FruitBasket) + iFruit Companion
+# FruitBowl v1.2.5 (Multi-Runner Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.2.4** supports **Vodka**, **PengVIn** (Windows/Proton), **VIctory - Bogdy**, and **larp-more-better (LMB / CNF)** via a new multi-select runner installer! Bundled with **iFruit Companion** for 1:1 real smartphone mirroring. **Requires VISE v0.9.8+.**
+**FruitBowl v1.2.5** supports **Vodka**, **larp-more-better (LMB / CNF)**, **VIctory - Bogdy**, and **PengVIn** (Windows/Proton) with **native D3D12 flat-portrait iFruit Companion streaming** across Vodka, LMB, and VIctory-Bogdy! **Requires VISE v0.9.8+.**
 
 > [!NOTE]
-> **What's New in v1.2.4**
-> - **Multi-Runner Support & Multi-Select Installer:** `install-fruitbowl.ps1` now auto-detects **Vodka**, **PengVIn**, **VIctory - Bogdy**, and **larp-more-better (LMB / CNF)** — pick one, multiple (`1,2,3`), **All (`A`)**, or a custom path (`C`).
-> - **CLI Flag for Scripted/PortWatch Installs:** Supports `-TargetDirs <dir1>,<dir2>` alongside `-VodkaDir`.
-> - **Note on Live Companion Streaming:** The optional `patch-vodka-phone.ps1` flat-portrait capture bridge remains **Vodka-only**; all in-game 3D FruitBowl hub apps work across every VISE v0.9.8+ runner.
+> **What's New in v1.2.5**
+> - **Native Flat-Portrait Capture Patchers for LMB & VIctory-Bogdy:** Ships idempotent anchor-based patchers for all 3 D3D12 runners using the same unchanged `vodka-bridge\phone_companion.rs` (`Local\iFruitCompanionFrame` seqlock JPEG publisher):
+>   - `patch-vodka-phone.ps1` — Vodka (`larp-gpu`)
+>   - `patch-lmb-phone.ps1` — larp-more-better (`larp-gpu`, `rtv_with_bounds` anchor)
+>   - `patch-bogdy-phone.ps1` — VIctory-Bogdy V2.5.0 (`bogdy-gpu`)
+> - **PengVIn Fallback (`Publish-iFruitScreen.ps1`):** Because PengVIn has no public Vulkan runtime source, PengVIn uses a runner-agnostic screen-crop JPEG publisher targeting the same `Local\iFruitCompanionFrame` protocol (`-PickCrop` / `-Start` / `-Stop`). Do **not** run it alongside a natively patched runner.
+> - **SHM Verification Tool (`Verify-iFruitFrame.ps1`):** Checks `IFR1` magic, `seq_delta`, dimensions, `jpeg_len`, and `FF D8` JPEG SOI marker (`-SimulateClient`).
+> - **LMB Hardware-Probe Note:** Do **not** drop `dxgi.dll` in the `larp-more-better` root directory (`%LOCALAPPDATA%\larp-more-better\dxgi.dll`). `larp-launcher.exe --hardware-json` will load a stray root `dxgi.dll` (e.g., OptiScaler), flooding stdout and breaking JSON parsing. LMB's real proxy slot is **`bin\dxgi.dll`**.
 
 > [!IMPORTANT]
 > **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) - Creator of FruitBasket**
