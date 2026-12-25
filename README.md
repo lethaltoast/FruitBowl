@@ -10,6 +10,11 @@
 >   - `patch-vodka-phone.ps1` — Vodka (`larp-gpu`)
 >   - `patch-lmb-phone.ps1` — larp-more-better (`larp-gpu`, `rtv_with_bounds` anchor)
 >   - `patch-bogdy-phone.ps1` — VIctory-Bogdy V2.5.0 (`bogdy-gpu`)
+> - **Real-Pad SDL3 Input Injection & Instant `A` Launch on LMB:** Merges virtual webphone and FruitBowl launch inputs across all polled SDL3 gamepad handles so both `A` on the FruitBowl tile and all IRL Web-Phone controls work reliably on LMB, Vodka, and VIctory-Bogdy (swallowing `EV_PHONE_APP_LAUNCH` so `A` never triggers Settings/Custom Ringtones).
+> - **Home-Screen Styled Hub & Live Store Update Banner:** Clean 4-column circular app hub without the oversized blue header bar, plus an automatic `"Update available <ver>"` banner at the bottom of the FruitBowl App Store when a newer GitHub release is available.
+> - **Runner-Aware Achievements & Photo Gallery:** **Gaymo** (SumoNoir Achievements) and **iFruit Gallery** automatically resolve the currently running launcher's own `data\7952987A\` directory first before falling back across other runners.
+> - **Prompt Web-Phone Auto-Lock:** Tightened stow & stalled-frame detection so the IRL Web-Phone cleanly transitions to the Lock Screen as soon as the in-game phone is put away.
+> - **vcOS UI Scale Sync:** Added **Small (80%) / Default (100%) / Large (120%) / X-Large (145%)** scale presets in FruitBowl's vcOS panel, synced live to `vcos.luau`.
 > - **PengVIn Fallback (`Publish-iFruitScreen.ps1`):** Because PengVIn has no public Vulkan runtime source, PengVIn uses a runner-agnostic screen-crop JPEG publisher targeting the same `Local\iFruitCompanionFrame` protocol (`-PickCrop` / `-Start` / `-Stop`). Do **not** run it alongside a natively patched runner.
 > - **SHM Verification Tool (`Verify-iFruitFrame.ps1`):** Checks `IFR1` magic, `seq_delta`, dimensions, `jpeg_len`, and `FF D8` JPEG SOI marker (`-SimulateClient`).
 > - **LMB Hardware-Probe Note:** Do **not** drop `dxgi.dll` in the `larp-more-better` root directory (`%LOCALAPPDATA%\larp-more-better\dxgi.dll`). `larp-launcher.exe --hardware-json` will load a stray root `dxgi.dll` (e.g., OptiScaler), flooding stdout and breaking JSON parsing. LMB's real proxy slot is **`bin\dxgi.dll`**.
@@ -56,8 +61,8 @@ Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas 
 ## Features
 
 ### FruitBowl Hub & In-Game App Store
-- **Clean 3D Home Grid**: Registers a single circular **FruitBowl** hub icon on slot 12 so other mods keep their slots free.
-- **2-Slot Persistent Home Screen Pinning**: Pin up to **2 favorite apps** directly onto Jason/Lucia's 3D iFruit Home Screen (slots 13–14) from the App Store detail page - automatically persisted and restored on every boot.
+- **Clean 3D Home Grid**: Registers a single circular **FruitBowl** hub icon so other mods keep their home-screen slots free.
+- **Native Home-Screen Hub & Live Update Check**: 4-column circular custom app launcher with an automatic `"Update available <ver>"` banner at the bottom of the App Store whenever a newer GitHub release is published.
 - **On-Demand App Catalog**: Starts clean with **App Store** and **Companion** pre-installed - install or uninstall any app on demand without restarting the game.
 
 ### iFruit Companion (1:1 Real Smartphone Mirror & PWA)
@@ -93,7 +98,7 @@ FruitBowl requires **VISE (VI Script Engine)** (`vise-luau.asi` + `scripts/lib/v
 - Install **VISE** first via **Americas Launcher / PortWatch (1-click)** or extract a VISE release into your Vodka `target\release\` directory.
 
 ### Step 2: Americas Launcher / Vodka `mods\FruitBowl\` 1-Click Install
-1. Download **`FruitBowl-v1.1.0-PortWatch.zip`** from the [Releases](https://github.com/lethaltoast/FruitBowl/releases) page.
+1. Download **`FruitBowl-v1.2.5-PortWatch.zip`** from the [Releases](https://github.com/lethaltoast/FruitBowl/releases) page.
 2. Extract the ZIP into your Vodka `mods\` folder (`%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods\`).
    - The ZIP contains **one clean top-level `FruitBowl/` folder**, creating `mods\FruitBowl\` with zero stray files!
 3. Run the interactive installer & feature picker:
