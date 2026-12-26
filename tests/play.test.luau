@@ -2,6 +2,7 @@ local T = require("vise_test")
 local Play = require("fruitbowl_play")
 local pay, deliveries
 local function make(keepProgress)
+    T.wait(0) -- Give each scenario its own VISE tick and logging budget.
     T.reset()
     -- T.reset retains the test VM's storage. Only persistence checks reuse it.
     if not keepProgress then
@@ -302,6 +303,8 @@ T.test("arcade has three lives, restart and a safe back route", function()
     T.equal(app.arcade.lives, 0)
     app:arcadeStart()
     T.equal(app.arcade.lives, 3)
+    app:back()
+    T.equal(app.page, "games")
     app:back()
     T.equal(app.page, "main")
     T.equal(app.arcade, nil)

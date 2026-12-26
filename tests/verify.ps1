@@ -24,9 +24,14 @@ if ($VcOSDir) {
     [IO.Directory]::CreateDirectory($lib) | Out-Null
     [IO.Directory]::CreateDirectory($icons) | Out-Null
     Copy-Item -LiteralPath (Join-Path $entry 'fruitbowl.luau') -Destination $fixture
+    Copy-Item -LiteralPath (Join-Path $entry 'lib\fruitbowl_pace.luau') -Destination $lib
+    Copy-Item -LiteralPath (Join-Path $entry 'lib\fruitbowl_routes.luau') -Destination $lib
+    Copy-Item -LiteralPath (Join-Path $entry 'lib\fruitbowl_arcade.luau') -Destination $lib
     Copy-Item -LiteralPath (Join-Path $entry 'lib\fruitbowl_play.luau') -Destination $lib
     Copy-Item -LiteralPath (Join-Path $entry 'fruitbowl_icons\ricer_icon.png') -Destination $icons
     Copy-Item -LiteralPath (Join-Path $vc 'vcos.luau') -Destination $fixture
     Copy-Item -LiteralPath (Join-Path $vc 'lib\vcos_network.luau') -Destination $lib
+    Copy-Item -LiteralPath (Join-Path $vc 'lib\vcos_operations.luau') -Destination $lib
+    Copy-Item -LiteralPath (Join-Path $vc 'lib\vcos_switchboard.luau') -Destination $lib
     Test-PlayScripts $fixture (Join-Path $repo 'integration')
 }

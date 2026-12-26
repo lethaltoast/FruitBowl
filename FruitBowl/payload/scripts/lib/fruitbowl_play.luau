@@ -4,11 +4,24 @@
 local Play = {}
 Play.__index = Play
 local Phone = require("phone_app")
+local Routes = require("fruitbowl_routes")
+local NightRun = require("fruitbowl_arcade")
 local UI = require("game_ui")
 local H = require("vise_helpers")
 local OVERLAY_TOKEN = 0x46504C59 -- FPLY
 local FILTERS = { "All", "Peds", "Cars", "Devices" }
-local PARENT = { replace = "garage", city = "tools", balances = "tools", tune = "scanner" }
+local PARENT = {
+    night = "games",
+    arcade = "games",
+    intel = "scanner",
+    course = "rush",
+    track = "course",
+    course_confirm = "course",
+    replace = "garage",
+    city = "tools",
+    balances = "tools",
+    tune = "scanner",
+}
 local WEATHER = { "", "CLEAR", "RAIN", "THUNDER", "FOG", "SNOW" }
 local HOURS, RADII, SCALES = {}, {}, {}
 for hour = 0, 23 do
@@ -83,6 +96,7 @@ function Play.new(api)
     local self = setmetatable({
         api = api,
         nextTile = 0,
+        requestId = 0,
         age = 0,
         cooldown = 0,
         slot = 1,
@@ -90,6 +104,8 @@ function Play.new(api)
         paused = false,
         page = "main",
         best = read("play_arcade_best", 0),
+        paceMap = read("play_pace_map", 1) == 1,
+        nightBest = read("play_night_best", 0),
         wins = read("play_dispatch_wins", 0),
         filter = math.clamp(math.floor(read("vcos_scan_filter", 0)), 0, 3),
         lastMessage = "",
@@ -98,6 +114,7 @@ function Play.new(api)
     for i = 1, 3 do
         self.slots[i] = read("play_car_" .. i, "")
     end
+    self.routes = Routes.new(self, driver)
     self.app = Phone.create_app({
         id = "fruitbowl_play",
         title = "FruitBowl Play",
@@ -117,6 +134,11 @@ function Play.new(api)
         end,
     })
     return self
+end
+
+function Play:setPaceMap(enabled)
+    self.paceMap = enabled
+    write("play_pace_map", if enabled then 1 else 0)
 end
 
 function Play:notify(s)
@@ -153,7 +175,8 @@ function Play:claim()
         local ok, state = pcall(phone.screen_state)
         if ok and type(state) == "table" then
             if state.native_overlay_busy then
-                return state.overlay_token == OVERLAY_TOKEN
+                self.claimed = state.overlay_token == OVERLAY_TOKEN
+                return self.claimed
             end
             if not state.home_active then
                 return true
@@ -165,7 +188,7 @@ function Play:claim()
         local ok, owned = pcall(phone.overlay_set, OVERLAY_TOKEN, true, "FruitBowl Play")
         self.claimed = ok and owned == true
     end
-    return true
+    return self.claimed
 end
 
 function Play:open()
@@ -183,7 +206,10 @@ function Play:close()
     end
     self.claimed = false
     self.app.visible = false
-    self.arcade = nil
+    self.routes.proposed = nil
+    self:leaveGame()
+    self.intelUntil = nil
+    self.intel = nil
     self.page = "main"
 end
 
@@ -191,13 +217,85 @@ function Play:back()
     if self.page == "main" then
         self:close()
     else
-        self.arcade = nil
+        self:leaveGame()
         self:show(PARENT[self.page] or "main")
+    end
+end
+
+function Play:nightStart()
+    self.page = "night"
+    self.app.subtitle = "Night Run"
+    self.night = NightRun.new(self.nightBest, self.age * 1000 + 37)
+end
+
+function Play:saveScore()
+    if self.night and self.night.best > self.nightBest then
+        self.nightBest = self.night.best
+        write("play_night_best", self.nightBest)
+    end
+end
+
+function Play:leaveGame()
+    self:saveScore()
+    self.night = nil
+    self.arcade = nil
+end
+
+function Play:requestIntel()
+    self.requestId = self.requestId % 1000000 + 1
+    self.intel = nil
+    self.intelUntil = self.age + 1.5
+    self:show("intel")
+    if vise.events and vise.events.emit then
+        pcall(vise.events.emit, "vcos:query", { version = 1, request = self.requestId })
+    end
+end
+
+function Play:receiveIntel(data)
+    if
+        not self.app.visible
+        or self.page ~= "intel"
+        or not self.intelUntil
+        or self.age >= self.intelUntil
+        or type(data) ~= "table"
+        or data.version ~= 1
+        or data.request ~= self.requestId
+        or self.intel ~= nil
+    then
+        return
+    end
+    local snapshot = {}
+    for key, maximum in pairs({
+        xp = 999999,
+        points = 6,
+        phase = 2,
+        seconds = 60,
+        bundles = 3,
+        portrait = 1,
+        contracts = 999999,
+    }) do
+        local v = data[key]
+        if not number(v) or v < 0 or v % 1 ~= 0 or v > maximum then
+            return
+        end
+        snapshot[key] = v
+    end
+    self.intel = snapshot
+end
+
+function Play:updateIntel()
+    if self.page == "intel" and self.intelUntil and (self.intel or self.age >= self.intelUntil) then
+        self.intelUntil = nil
+        self:show("intel")
     end
 end
 
 function Play:show(page)
     self.page = page
+    if page ~= "intel" then
+        self.intelUntil = nil
+        self.intel = nil
+    end
     if page == "main" or page == "scanner" then
         self.filter = math.clamp(read("vcos_scan_filter", self.filter), 0, 3)
     end
@@ -226,13 +324,15 @@ function Play:show(page)
         self.app.subtitle = "Street desk"
         action("Dispatch", function()
             self:show("rush")
-        end, if self.run then "LIVE" else tostring(self.wins) .. " wins")
+        end, if self.run
+            then "LIVE"
+            else tostring(self.wins) .. (if self.wins == 1 then " win" else " wins"))
         action("Garage", function()
             self:show("garage")
         end, "3 slots")
-        action("Pulse", function()
-            self:arcadeStart()
-        end, "Best " .. self.best)
+        action("Arcade", function()
+            self:show("games")
+        end, "2 games")
         action("vcOS", function()
             self:show("scanner")
         end, FILTERS[self.filter + 1])
@@ -243,6 +343,43 @@ function Play:show(page)
         action("Close", function()
             self:close()
         end)
+    elseif page == "games" then
+        self.app.subtitle = "Arcade"
+        action("Night Run", function()
+            self:nightStart()
+        end, "Best " .. self.nightBest)
+        action("Pulse", function()
+            self:arcadeStart()
+        end, "Best " .. self.best)
+        action("Back", back)
+    elseif page == "intel" then
+        self.app.subtitle = "vcOS   /   Status"
+        local data = self.intel
+        if data then
+            info(
+                string.format(
+                    "%d XP   /   %d %s",
+                    data.xp,
+                    data.points,
+                    if data.points == 1 then "pt" else "pts"
+                )
+            )
+            info("Shadow wins   " .. data.contracts)
+            local phase = if data.phase == 1 then "Tail" elseif data.phase == 2 then "Escape" else "Idle"
+            info(
+                phase
+                    .. (if data.phase ~= 0 then "   " .. data.seconds .. "s" else "")
+                    .. "   /   Drops "
+                    .. data.bundles
+            )
+            info(if data.portrait == 1 then "Portrait on" else "Portrait off")
+        else
+            info(if self.intelUntil then "Checking link..." else "vcOS offline")
+        end
+        action("Refresh", function()
+            self:requestIntel()
+        end)
+        action("Back", back)
     elseif page == "tools" then
         self.app.subtitle = "Services"
         action("Health + armour", function()
@@ -291,7 +428,12 @@ function Play:show(page)
     elseif page == "rush" then
         self.app.subtitle = "Dispatch"
         if self.run then
-            info(if self.run.heat then "Stay above 45 km/h" else "Reach your map pin")
+            info(
+                if self.run.route
+                    then "Gate " .. self.run.index .. " of " .. #self.run.course.points
+                    elseif self.run.heat then "Stay above 45 km/h"
+                    else "Reach your map pin"
+            )
             action("Cancel run", function()
                 self:finish("Run cancelled")
                 self:show("main")
@@ -305,8 +447,13 @@ function Play:show(page)
             action("Air support", function()
                 self:start(true)
             end, "Heat")
+            link("Street circuit", "course")
         end
         action("Back", back)
+    elseif page == "track" then
+        self.app.subtitle = "Street circuit   /   Track map"
+    elseif page == "course" or page == "course_confirm" then
+        self.routes:menu(page, action, info, choice, back)
     elseif page == "garage" then
         self.app.subtitle = "Garage   /   Model copies"
         table.insert(rows, {
@@ -352,6 +499,9 @@ function Play:show(page)
             end, if self.filter == i - 1 then "ON" else nil)
         end
         link("Range + size", "tune")
+        action("Street status", function()
+            self:requestIntel()
+        end)
         action("Back", back)
     elseif page == "tune" then
         self.app.subtitle = "vcOS   /   Display"
@@ -468,6 +618,7 @@ function Play:start(heat)
 end
 
 function Play:finish(msg)
+    self.routes:unmark()
     self.run = nil
     self:notify(msg)
     if self.app.visible and self.page == "rush" then
@@ -487,6 +638,10 @@ function Play:tickRun(dt)
     end
     local ped, veh = driver()
     if not ped then
+        if r.route then
+            self:finish("Race ended   /   Driver left")
+            return
+        end
         r.grace += dt
         r.streak, r.travel = 0, 0
         if r.grace > 5 then
@@ -509,6 +664,10 @@ function Play:tickRun(dt)
         return
     end
     r.grace, r.x, r.y = 0, x, y
+    if r.route then
+        self.routes:tick(r, dt)
+        return
+    end
     if r.heat then
         local ok, stars = H.get_wanted_level(ped)
         if not ok or stars < 1 then
@@ -607,9 +766,13 @@ function Play:tick(dt)
     end
     if not vise.native.available() then
         self:close()
+        if self.run then
+            self.routes:cleanup()
+        end
         self.run = nil
         return
     end
+    self.routes.blips:tick()
     local _, paused = pcall(vise.native.call, "MISC::_GET_PAUSE_STATE_FLAGS", "->b")
     self.paused = paused == true
     if self.paused then
@@ -662,7 +825,20 @@ function Play:tick(dt)
     if self.age < self.ignoreUntil then
         return
     end
-    if self.arcade then
+    self:updateIntel()
+    if self.page == "track" then
+        self.routes:mapInput()
+    elseif self.night then
+        local result = self.night:input(dt)
+        if self.night.phase == "over" then
+            self:saveScore()
+        end
+        if result == "exit" then
+            self:back()
+        elseif result == "retry" then
+            self:nightStart()
+        end
+    elseif self.arcade then
         self:arcadeTick(dt)
     else
         self.app:handle_input()
@@ -685,7 +861,9 @@ function Play:draw()
         ui.draw_text((w - width) / 2 + 13, y + 6, s, 0.95, 0.98, 1, 1)
     end
     local r = self.run
-    if r then
+    if r and r.route then
+        self.routes:draw(r, w, h, banner)
+    elseif r then
         local status = if r.grace > 0
             then "Return to your car"
             elseif r.heat then string.format("45 km/h   /   %.1fs of 15s", r.streak)
@@ -701,6 +879,18 @@ function Play:draw()
         banner(78, self.lastMessage)
     end
     if not self.app.visible then
+        return
+    end
+    if self.page == "track" then
+        self.app:draw(function(x, y, width, height)
+            self.routes:drawMap(x, y, width, height)
+        end)
+        return
+    end
+    if self.night then
+        self.app:draw(function(x, y, width, height)
+            self.night:draw(x, y, width, height)
+        end)
         return
     end
     local g = self.arcade
@@ -737,6 +927,7 @@ function Play:draw()
 end
 
 function Play:unload()
+    self.routes:cleanup()
     self:close()
     self.run = nil
     if self.tile then

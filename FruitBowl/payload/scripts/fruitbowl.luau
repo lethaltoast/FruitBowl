@@ -1423,6 +1423,10 @@ local play = Play.new({
     end,
 })
 
+if type(vise.events) == "table" and type(vise.events.on) == "function" then
+    pcall(vise.events.on, "vcos:status", function(data: any) play:receiveIntel(data) end)
+end
+
 vise.ui.on_hud(function() play:draw() end)
 
 vise.on_tick(function(dt: number)
