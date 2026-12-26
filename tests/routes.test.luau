@@ -393,3 +393,84 @@ T.test("course preview cycles gates, saves the optional race map and launches fr
     T.equal(app.routes.mark, nil)
     T.equal(bookings, 0)
 end)
+
+local function moveFloor(x, z)
+    T.fake("ENTITY::GET_ENTITY_COORDS", "v3", x, 100, z)
+end
+
+T.test("stacked roads cannot start or finish a race through a gate placed on another level", function()
+    local app = setup()
+    local r = app.routes
+    r:edit("here")
+    moveFloor(400, 22)
+    r:edit("here")
+    local copy = Play.new(api())
+    moveFloor(100, 21)
+    copy.routes:begin()
+    ticks(copy, 32)
+    T.equal(copy.run.index, 1, "started a race from the upper road")
+    T.equal(copy.run.ready, 0)
+    moveFloor(100, 10)
+    launch(copy)
+    for x = 110, 400, 10 do
+        moveFloor(x, 10)
+        ticks(copy, 1)
+    end
+    T.truthy(copy.run, "finished below the bridge")
+    T.equal(copy.run.index, 2)
+    T.equal(bookings, 0)
+    T.equal(copy.run.bearing, "Above")
+    moveFloor(400, 22)
+    ticks(copy, 1)
+    T.equal(copy.run, nil)
+    T.equal(bookings, 1)
+    T.assert_called("MAP::REMOVE_BLIP", 2)
+end)
+
+T.test("map pins and older saved courses keep their horizontal reach on stacked roads", function()
+    local app = setup()
+    vise.storage.set("play_course_1", {
+        v = 1,
+        points = { { x = 100, y = 100, z = 0 }, { x = 400, y = 100, z = 0 } },
+        finishes = 0,
+        splits = {},
+    })
+    app = Play.new(api())
+    pin(700)
+    app.routes:edit("pin")
+    moveFloor(100, 40)
+    app.routes:begin()
+    launch(app)
+    for x = 110, 700, 10 do
+        moveFloor(x, 40)
+        ticks(app, 1)
+    end
+    T.equal(app.run, nil)
+    T.equal(bookings, 1)
+end)
+
+T.test("a closed loop inherits the start level and refuses to finish above it", function()
+    local app = setup()
+    local r = app.routes
+    r:edit("here")
+    pin(400)
+    r:edit("pin")
+    pin(700)
+    r:edit("pin")
+    r:edit("close")
+    T.equal(#r.slots[1].points, 4)
+    r:begin()
+    launch(app)
+    drive(app, 10)
+    T.equal(app.run.index, 4)
+    for x = 690, 100, -10 do
+        moveFloor(x, 32)
+        ticks(app, 1)
+    end
+    T.truthy(app.run)
+    T.equal(app.run.bearing, "Below")
+    T.equal(bookings, 0)
+    move(100)
+    ticks(app, 1)
+    T.equal(bookings, 1)
+end)

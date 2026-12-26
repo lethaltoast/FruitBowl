@@ -80,6 +80,7 @@ local FLEECA_WALLET_MAX = 1000000
 type PendingVehSpawn = {
     model: string,
     hash64: string,
+    owner: string,
     elapsed: number,
 }
 local pending_veh: PendingVehSpawn? = nil
@@ -594,17 +595,24 @@ local function release_model(hash: string)
     pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", hash)
 end
 
-local function spawn_ricer_veh_now(model_name: string, hash64: string)
+local function delivery_player(): string?
     local ped = ViseHelpers.player_ped()
-    if ped == nil then
-        return
+    if not ped or ViseHelpers.is_player_switch_in_progress() then
+        return nil
     end
+    local ok, dead = pcall(vise.native.call, "ENTITY::IS_ENTITY_DEAD", "h->b", ped)
+    return if ok and dead == false then ped else nil
+end
+
+local function spawn_ricer_veh_now(model_name: string, hash64: string, ped: string)
     local ok_pos, px, py, pz = ViseHelpers.entity_coords(ped, true)
-    if not ok_pos then
+    if not ok_pos or not in_range(px, -32767, 32767) or not in_range(py, -32767, 32767)
+        or not in_range(pz, -2699, 2699) or px * px + py * py < 1 then
+        hud_toast("Ricer", "Position unavailable")
         return
     end
     local ok_h, heading = ViseHelpers.entity_heading(ped)
-    if not ok_h then
+    if not ok_h or not in_range(heading, -1e9, 1e9) then
         hud_toast("Ricer", "Heading unavailable")
         return
     end
@@ -643,8 +651,8 @@ local function queue_vehicle(model_name: string, hash64: string): boolean
         hud_toast("Ricer", "VISE vehicle support unavailable")
         return false
     end
-    local owner = ViseHelpers.player_ped()
-    if not owner or ViseHelpers.is_player_switch_in_progress() then
+    local owner = delivery_player()
+    if not owner then
         hud_toast("Ricer", "Player unavailable")
         return false
     end
@@ -659,7 +667,7 @@ local function queue_vehicle(model_name: string, hash64: string): boolean
     end
     -- Garage can call us directly, bypassing the queued command dispatcher.
     effect_owner = owner
-    pending_veh = {model=model_name,hash64=hash64,elapsed=0.0}
+    pending_veh = { model = model_name, hash64 = hash64, owner = owner, elapsed = 0.0 }
     return true
 end
 
@@ -672,12 +680,20 @@ local function tick_ricer_veh_spawn(dt: number)
     if pv == nil then
         return
     end
+    -- A respawn can retain the same ped handle. Observe death during loading,
+    -- before a subsequent model-ready tick can spawn at a different location.
+    if delivery_player() ~= pv.owner then
+        pending_veh = nil
+        release_model(pv.hash64)
+        hud_toast("Ricer", "Delivery cancelled")
+        return
+    end
     pv.elapsed += dt
     local ok, loaded = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", pv.hash64)
     if ok and not loaded and pv.elapsed < 2.5 then return end
     pending_veh = nil
     if ok and loaded then
-        spawn_ricer_veh_now(pv.model, pv.hash64)
+        spawn_ricer_veh_now(pv.model, pv.hash64, pv.owner)
     else
         hud_toast("Ricer", "Model unavailable: " .. pv.model)
     end

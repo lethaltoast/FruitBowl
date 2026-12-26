@@ -7,6 +7,9 @@ local Pace = require("fruitbowl_pace")
 local Routes = {}
 Routes.__index = Routes
 local MAX_POINTS = 6
+-- A gate recorded in person has a reliable road level. The height on a
+-- map pin or a pre-existing course can be a placeholder.
+local LEVEL_TOLERANCE = 5
 local function finite(n)
     return type(n) == "number" and n == n and math.abs(n) < 1e9
 end
@@ -45,6 +48,9 @@ local function course(points)
         local p = if type(raw) == "table" then point(raw.x, raw.y, raw.z) else nil
         if not p then
             return nil, "Choose a valid position"
+        end
+        if raw.level == true then
+            p.level = true
         end
         if i > 1 then
             local length = dist(p.x, p.y, c.points[i - 1])
@@ -193,6 +199,9 @@ function Routes:edit(mode)
                 local ok, x, y, z = H.entity_coords(ped, true)
                 if ok then
                     pt = point(x, y, z)
+                    if pt then
+                        pt.level = true
+                    end
                 end
             end
         end
@@ -343,6 +352,7 @@ function Routes:gate(r, i)
     local pt = r.course.points[i]
     r.index = i
     r.left = dist(r.x, r.y, pt)
+    r.levelGap, r.bearing, r.nextHeading = nil, "", r.elapsed
     r.screen = false
     self.mark = self.blips:add_coord_blip(pt.x, pt.y, pt.z, { color = Nav.COLORS.YELLOW, scale = 0.9 })
 end
@@ -370,6 +380,7 @@ function Routes:begin()
         veh = veh,
         x = x,
         y = y,
+        z = z,
         elapsed = 0,
         limit = 300,
         grace = 0,
@@ -416,7 +427,10 @@ function Routes:complete(r)
 end
 
 function Routes:guide(r, pt)
-    if r.elapsed >= r.nextHeading then
+    if r.levelGap then
+        r.bearing = if r.levelGap > 0 then "Above" else "Below"
+        r.nextHeading = r.elapsed
+    elseif r.elapsed >= r.nextHeading then
         r.nextHeading = r.elapsed + 0.15
         local ok, heading = H.entity_heading(r.veh)
         if ok and finite(heading) then
@@ -456,9 +470,13 @@ function Routes:tick(r, dt)
     local c, p = r.course, self.play
     local pt = c.points[r.index]
     r.left = dist(r.x, r.y, pt)
+    local radius = if r.index == 1 then 12 else 18
+    local dz = if pt.level then pt.z - r.z else 0
+    r.levelGap = if r.left <= radius and math.abs(dz) > LEVEL_TOLERANCE then dz else nil
+    local reached = r.left <= radius and not r.levelGap
     self:guide(r, pt)
     if r.index == 1 then
-        if r.left <= 12 then
+        if reached then
             local ok, speed = pcall(vise.native.call, "ENTITY::GET_ENTITY_SPEED", "h->f32", r.veh)
             if ok and finite(speed) and math.abs(speed) < 1.5 then
                 r.ready += dt
@@ -477,8 +495,8 @@ function Routes:tick(r, dt)
         end
         return
     end
-    Pace.record(r, r.left <= 18 and r.index == #c.points)
-    if r.left > 18 then
+    Pace.record(r, reached and r.index == #c.points)
+    if not reached then
         return
     end
     local split = math.round(r.elapsed * 1000)
@@ -505,7 +523,7 @@ end
 
 function Routes:draw(r, w, h, banner)
     local info = if r.index == 1
-        then (if r.left <= 12
+        then (if r.left <= 12 and not r.levelGap
             then "Stop   /   " .. math.max(0, math.ceil(3 - r.ready)) .. "s"
             else "Reach start")
         else string.format("Gate %d/%d   %.1fs", r.index, #r.course.points, r.elapsed)
@@ -515,7 +533,7 @@ function Routes:draw(r, w, h, banner)
             "%s   /   %s %dm   /   %ds left",
             info,
             r.bearing,
-            math.ceil(r.left),
+            math.ceil(if r.levelGap then math.abs(r.levelGap) else r.left),
             math.ceil(r.limit - r.elapsed)
         )
     )
@@ -528,7 +546,7 @@ function Routes:draw(r, w, h, banner)
             vise.ui.draw_text(150, 245, "PB", 0.26, 0.95, 0.77, 1)
         end
     end
-    if r.screen and r.left > 12 then
+    if r.screen and (r.left > 12 or r.levelGap) then
         local ui = vise.ui
         local x, y = math.clamp(w * r.sx, 24, w - 24), math.clamp(h * r.sy, 28, h - 28)
         ui.draw_rect(x - 20, y - 12, 40, 24, 0.05, 0.08, 0.12, 0.94, 5)

@@ -14,6 +14,7 @@ local PARENT = {
     night = "games",
     arcade = "games",
     intel = "scanner",
+    receipt = "intel",
     course = "rush",
     track = "course",
     course_confirm = "course",
@@ -241,20 +242,61 @@ function Play:leaveGame()
     self.arcade = nil
 end
 
-function Play:requestIntel()
+local function statusPage(page)
+    return page == "intel" or page == "receipt"
+end
+
+function Play:requestIntel(receipt)
     self.requestId = self.requestId % 1000000 + 1
     self.intel = nil
     self.intelUntil = self.age + 1.5
-    self:show("intel")
+    self:show(if receipt then "receipt" else "intel")
     if vise.events and vise.events.emit then
         pcall(vise.events.emit, "vcos:query", { version = 1, request = self.requestId })
     end
 end
 
+-- A preview 2 response has no receipt. Never let optional data replace a
+-- valid basic status, or use any phone response to initiate a transaction.
+local function readReceipt(data)
+    if data.atmTotal == nil then
+        return nil
+    end
+    for key, maximum in pairs({
+        atmTotal = 4500,
+        atmPaid = 4500,
+        atmMatched = 3,
+        atmUncertain = 3,
+        atmSeconds = 35,
+    }) do
+        local v = data[key]
+        if not number(v) or v % 1 ~= 0 or v < 0 or v > maximum then
+            return nil
+        end
+    end
+    local remaining = 3 - data.atmUncertain - data.bundles
+    local maximum = if remaining > 0 then math.floor(data.atmTotal / 3) * remaining + data.atmTotal % 3 else 0
+    if
+        data.atmTotal < 750
+        or data.atmPaid > maximum
+        or remaining < 0
+        or (data.bundles == 0) ~= (data.atmSeconds == 0)
+    then
+        return nil
+    end
+    return {
+        total = data.atmTotal,
+        paid = data.atmPaid,
+        matched = data.atmMatched,
+        uncertain = data.atmUncertain,
+        seconds = data.atmSeconds,
+    }
+end
+
 function Play:receiveIntel(data)
     if
         not self.app.visible
-        or self.page ~= "intel"
+        or not statusPage(self.page)
         or not self.intelUntil
         or self.age >= self.intelUntil
         or type(data) ~= "table"
@@ -280,19 +322,20 @@ function Play:receiveIntel(data)
         end
         snapshot[key] = v
     end
+    snapshot.receipt = readReceipt(data)
     self.intel = snapshot
 end
 
 function Play:updateIntel()
-    if self.page == "intel" and self.intelUntil and (self.intel or self.age >= self.intelUntil) then
+    if statusPage(self.page) and self.intelUntil and (self.intel or self.age >= self.intelUntil) then
         self.intelUntil = nil
-        self:show("intel")
+        self:show(self.page)
     end
 end
 
 function Play:show(page)
     self.page = page
-    if page ~= "intel" then
+    if not statusPage(page) then
         self.intelUntil = nil
         self.intel = nil
     end
@@ -373,11 +416,39 @@ function Play:show(page)
                     .. data.bundles
             )
             info(if data.portrait == 1 then "Portrait on" else "Portrait off")
+            if data.receipt then
+                link("ATM receipt", "receipt")
+            end
         else
             info(if self.intelUntil then "Checking link..." else "vcOS offline")
         end
         action("Refresh", function()
             self:requestIntel()
+        end)
+        action("Back", back)
+    elseif page == "receipt" then
+        self.app.subtitle = "Last ATM"
+        local data = self.intel
+        local receipt = data and data.receipt
+        if receipt then
+            info(string.format("Paid  $%d / $%d", receipt.paid, receipt.total))
+            info(string.format("Props matched   %d/3", receipt.matched))
+            info("Unconfirmed   " .. receipt.uncertain)
+            info(
+                if data.bundles > 0
+                    then string.format("%d left   /   %ds", data.bundles, receipt.seconds)
+                    else "Collection closed"
+            )
+        else
+            info(
+                if self.intelUntil
+                    then "Checking link..."
+                    elseif data then "No ATM receipt"
+                    else "vcOS offline"
+            )
+        end
+        action("Refresh", function()
+            self:requestIntel(true)
         end)
         action("Back", back)
     elseif page == "tools" then
@@ -653,8 +724,8 @@ function Play:tickRun(dt)
         self:finish("Vehicle or driver changed")
         return
     end
-    local got, x, y = H.entity_coords(veh, true)
-    if not got or not number(x) or not number(y) then
+    local got, x, y, z = H.entity_coords(veh, true)
+    if not got or not number(x) or not number(y) or (r.route and not number(z)) then
         self:finish("GPS offline")
         return
     end
@@ -665,6 +736,7 @@ function Play:tickRun(dt)
     end
     r.grace, r.x, r.y = 0, x, y
     if r.route then
+        r.z = z
         self.routes:tick(r, dt)
         return
     end

@@ -153,3 +153,103 @@ T.test("vcOS status requires a fresh request, expires and rejects malformed resu
     T.equal(app.page, "scanner")
     T.equal(app.intel, nil)
 end)
+
+T.test("the ATM receipt can be opened and refreshed without booking a wallet transaction", function()
+    T.reset()
+    local app = Play.new({})
+    app:open()
+    app:requestIntel()
+    local sample = {
+        version = 1,
+        request = 1,
+        xp = 65,
+        points = 0,
+        phase = 0,
+        seconds = 0,
+        bundles = 2,
+        portrait = 0,
+        contracts = 0,
+        atmTotal = 913,
+        atmPaid = 304,
+        atmMatched = 2,
+        atmUncertain = 0,
+        atmSeconds = 29,
+    }
+    app:receiveIntel(sample)
+    app:updateIntel()
+    T.equal(app.app.rows[app.app.selected].label, "ATM receipt")
+    app.app:activate_selected()
+    T.equal(app.page, "receipt")
+    T.equal(app.app.rows[1].label, "Paid  $304 / $913")
+    T.equal(app.app.rows[2].label, "Props matched   2/3")
+    T.equal(app.app.rows[4].label, "2 left   /   29s")
+    app.app:activate_selected()
+    T.equal(app.page, "receipt")
+    app:receiveIntel(sample)
+    T.equal(app.intel, nil)
+    sample.request = 2
+    sample.bundles, sample.atmSeconds = 0, 0
+    sample.atmPaid, sample.atmUncertain = 608, 1
+    app:receiveIntel(sample)
+    app:updateIntel()
+    T.equal(app.app.rows[1].label, "Paid  $608 / $913")
+    T.equal(app.app.rows[3].label, "Unconfirmed   1")
+    T.equal(app.app.rows[4].label, "Collection closed")
+    app:back()
+    T.equal(app.page, "intel")
+    app:back()
+    T.equal(app.page, "scanner")
+    T.equal(app.intel, nil)
+    app:close()
+    T.assert_not_called("VISE::_ADD_CASH")
+    T.assert_not_called("VISE::_BANK_CREDIT")
+    T.assert_not_called("VISE::_BANK_DEBIT")
+end)
+
+T.test(
+    "older status replies and malformed optional receipt fields preserve basic vcOS information",
+    function()
+        T.reset()
+        local app = Play.new({})
+        app:open()
+        for _, change in ipairs({
+            {},
+            { atmTotal = 4501 },
+            { atmPaid = 9999 },
+            { atmPaid = 2.5 },
+            { bundles = 3 },
+            { atmSeconds = 0 },
+            { atmSeconds = 36 },
+            { atmMatched = -1 },
+            { atmUncertain = 3 },
+            { atmTotal = "913" },
+        }) do
+            app:requestIntel()
+            local sample = {
+                version = 1,
+                request = app.requestId,
+                xp = 65,
+                points = 0,
+                phase = 0,
+                seconds = 0,
+                bundles = 2,
+                portrait = 0,
+                contracts = 0,
+            }
+            if next(change) then
+                sample.atmTotal, sample.atmPaid, sample.atmMatched = 913, 304, 2
+                sample.atmUncertain, sample.atmSeconds = 0, 29
+            end
+            for key, value in pairs(change) do
+                sample[key] = value
+            end
+            app:receiveIntel(sample)
+            app:updateIntel()
+            T.equal(app.intel.xp, 65)
+            T.equal(app.intel.receipt, nil)
+            T.equal(app.app.rows[app.app.selected].label, "Refresh")
+        end
+        app:close()
+        T.assert_not_called("VISE::_ADD_CASH")
+    end
+)

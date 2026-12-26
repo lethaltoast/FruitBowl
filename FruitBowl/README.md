@@ -1,8 +1,8 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl • Play 1.3.0, preview 2
+# FruitBowl • Play 1.3.0, preview 3
 
-Build a Street circuit, race your personal best or play Night Run on the in-game phone. Play also includes courier jobs, pursuit assistance, a three-slot garage, Pulse, vehicle and city services, read-only balances and optional vcOS controls and progress. It targets **GTA VI 1.0.2.1** with [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10) and the standard Luau and GameUI libraries. The standalone installer leaves the companion, network settings and runner source untouched.
+Build a Street circuit with gates on different road levels, race your personal best or play Night Run on the in-game phone. With vcOS preview 3 installed, open Street status after a successful ATM puzzle to check the latest payout. Play also includes courier jobs, pursuit assistance, a three-slot garage, Pulse, vehicle and city services, read-only balances and optional vcOS controls and progress. It targets **GTA VI 1.0.2.1** with [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10) and the standard Luau and GameUI libraries. The standalone installer leaves the companion, network settings and runner source untouched.
 
 Close the game, back up your save and run this from the directory containing this README. Replace the example path with the folder containing the runner's plugins and scripts.
 
