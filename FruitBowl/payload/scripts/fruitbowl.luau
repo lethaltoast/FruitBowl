@@ -1,22 +1,10 @@
 --!strict
--- FruitBowl v1.3.2 — Native 3D iFruit Hub (VISE v0.9.5 + Kerosene 0.14 edition)
--- - Working interactive 2-way SMS & Call Contacts (PhoneComms) with custom FruitBowl icons:
---     * Fleeca Bank: +$1,000 / +$5,000 quick deposits (no balance check, non-blocking)
---     * Ricer Customs: 3 pinned favorite cars (Zorrusso / Banshee / Comet S2) + Clear Trackers
---     * Ammu-Nation: Full Ammo Top-Up + Throwables Drop (Frag/Molotov/Sticky) + Coil Shocker
--- - Standalone vcOS Control Panel PhoneApp synced live with vcos.luau via vise.storage
-
+-- FruitBowl 1.3.0 | VISE 0.9.10 | GTA VI 1.0.2.1
+-- Play is a standalone in-game phone app. No network or companion required.
+local Play = require("fruitbowl_play")
 local GameUI = require("game_ui")
 local PhoneApp = require("phone_app")
 local ViseHelpers = require("vise_helpers")
-
-local function fb_sms_notify(_contact_id: string, _body: string)
-    -- Non-blocking: app transfers stay quiet via HUD toast; SMS is user-initiated via Contacts/Messages
-end
-
-local function fb_social_post(_author: string, _body: string)
-    -- Disabled per user preference
-end
 
 -- Verified GTA VI 1.0.2.1 Throwables & Special Guns (from Kerosene 0.14 weapons.txt)
 local KEROSENE_EXTRA_WEAPONS: { [string]: number } = {
@@ -30,37 +18,17 @@ local KEROSENE_EXTRA_WEAPONS: { [string]: number } = {
 }
 
 local function fb_give_weapon_hash(hash_u32: number, ammo: number): boolean
-    if not vise or not vise.native or not vise.native.available or not vise.native.available() then
+    if not vise.native.available() then
         return false
     end
     local ped = ViseHelpers.player_ped()
     if ped == nil then
         return false
     end
-    local ok = pcall(
-        vise.native.call,
-        "WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS",
-        "h,u32,i32,b,b->",
-        ped, hash_u32, ammo, false, true
-    )
-    return ok
+    -- VISE owns the async inventory task token on this game build.
+    local ok, accepted = pcall(vise.native.call, "VISE::_GIVE_ITEM_TO_PED", "h,u32,i32->i32", ped, hash_u32, ammo)
+    return ok and accepted == 1
 end
-
-local function init_fruitbowl_comms()
-    -- Disabled: PhoneComms send_text() on boot hijacked B/Back input and hid the game HUD
-end
-
-local function init_vcos_control_app()
-    -- Disabled: PhoneApp.create() overlay conflicted with native phone input
-end
-
--- ============================================================================
--- Constants & App Metadata
--- ============================================================================
-
-local HOP_DURATION = 0.38
-local HOP_V0 = 12.6 -- m/s initial upward velocity (0.5 * v0 * 0.38 = ~2.39m smooth ease-out arc)
-local HOP_G = HOP_V0 / HOP_DURATION
 
 local WANTED_CLEAR_DURATION = 1.5
 
@@ -71,6 +39,8 @@ local WANTED_CLEAR_DURATION = 1.5
 local store_home_id: number? = nil
 local base_registered = false
 local retry_timer = 0.0
+local tile_attempts = 0
+local effect_owner: string? = nil
 
 -- Matcha toggles & wanted-clear suppression window
 local matcha_stamina_on = false
@@ -152,6 +122,9 @@ type QueuedCmd = {
     amount: number?,
     slot: string?,
     idx: number?,
+    filter: number?,
+    radius: number?,
+    ui_scale: number?,
 }
 local cmd_queue: { QueuedCmd } = {}
 
@@ -159,18 +132,23 @@ local cmd_queue: { QueuedCmd } = {}
 -- Utilities & Home Grid Registration
 -- ============================================================================
 
-local function noop() end
+local function in_range(v: any, low: number, high: number): boolean
+    return type(v) == "number" and v >= low and v <= high
+end
+
+local function home_tile_open(id: number)
+    -- The legacy tile has no in-script overlay. End the launch hold so the
+    -- player can immediately turn the home page again.
+    if vise.gameui and vise.gameui.phone and vise.gameui.phone.overlay_set then
+        pcall(vise.gameui.phone.overlay_set, id, false)
+    end
+end
 
 local function hud_toast(title: string, body: string)
     local msg = title .. ": " .. body
     vise.log("[FruitBowl] " .. msg)
-    pcall(function()
-        if type(GameUI.hud) == "table" and type(GameUI.hud.toast) == "function" then
-            GameUI.hud.toast(msg)
-            return
-        end
-        vise.native.call("VISE::_SHOW_HINT", "s->", msg)
-    end)
+    local ok, id = pcall(GameUI.notice, "toast", title, body)
+    if not ok or not id then pcall(GameUI.hint, title, body, 2.5) end
 end
 
 local function has_native(name: string): boolean
@@ -186,18 +164,21 @@ end
 
 local function register_base_tiles()
     if store_home_id == nil then
+        -- A standalone Play install intentionally omits the old home tile icon.
+        -- VISE returns nil for a missing PNG. Bound retries after GameUI is ready.
+        tile_attempts += 1
         local id = PhoneApp.register_home({
             id = "fruitbowl_store",
             label = "FruitBowl",
             icon_path = "fruitbowl_icons/fruitbowl_icon.png",
-            on_open = noop,
+            on_open = home_tile_open,
         })
         if type(id) == "number" then
             store_home_id = id
             vise.log("[FruitBowl] FruitBowl tile registered (slot 12)")
             base_registered = true
-            init_fruitbowl_comms()
-            init_vcos_control_app()
+        elseif tile_attempts >= 3 then
+            base_registered = true
         end
     else
         base_registered = true
@@ -206,7 +187,7 @@ end
 
 local function get_max_health(ped: string): number
     if has_native("ENTITY::GET_ENTITY_MAX_HEALTH") then
-        local ok_max, max_hp = pcall(vise.native.call, "ENTITY::GET_ENTITY_MAX_HEALTH", "h->i32", ped)
+        local ok_max, max_hp = pcall(vise.native.call, "ENTITY::GET_ENTITY_MAX_HEALTH", "h,b->i32", ped, false)
         if ok_max and type(max_hp) == "number" and max_hp > 100 then
             return max_hp
         end
@@ -234,10 +215,13 @@ local function do_matcha_heal(full_armor: boolean)
         hud_toast("Matcha", "Player ped unavailable")
         return
     end
-    ViseHelpers.set_entity_health(ped, get_max_health(ped))
+    if not ViseHelpers.set_entity_health(ped, get_max_health(ped)) then
+        hud_toast("Matcha", "Health unavailable")
+        return
+    end
     if full_armor then
-        ViseHelpers.set_ped_armour_all_zones(ped, 100.0)
-        hud_toast("Matcha", "100% Health + 6-Zone Armor restored!")
+        local applied = ViseHelpers.set_ped_armour_all_zones(ped, 100.0)
+        hud_toast("Matcha", if applied then "100% Health + 6-Zone Armor restored!" else "Health restored. Armor unavailable.")
     else
         hud_toast("Matcha", "100% Health restored!")
     end
@@ -361,7 +345,6 @@ local function do_ammu_carry()
     if inv ~= nil then
         ViseHelpers.set_longarm_carry_limit(inv, 10)
         hud_toast("Ammu-Nation", "Longarm carry limit set to 10!")
-        fb_sms_notify("ammu", "Ammu-Nation: Longarm carry limit raised to 10.")
     else
         hud_toast("Ammu-Nation", "Inventory unavailable")
     end
@@ -412,8 +395,8 @@ local ENKI_WEATHER_MAP: { [string]: number } = {
 
 local function do_enki_weather(weather: string)
     if weather == "" then
-        ViseHelpers.set_weather(nil)
-        hud_toast("Enki", "Restored dynamic Leonida weather")
+        local ok = ViseHelpers.set_weather(nil)
+        hud_toast("Enki", if ok then "Restored dynamic Leonida weather" else "Weather unavailable")
     else
         local key = string.upper(weather)
         local hash = ENKI_WEATHER_MAP[key]
@@ -449,9 +432,6 @@ local function do_enki_wind(explicit: boolean?)
     enki_wind_on = if explicit ~= nil then explicit else not enki_wind_on
     ViseHelpers.set_wind_speed(if enki_wind_on then 25.0 else 0.0)
     hud_toast("Enki", if enki_wind_on then "Hurricane Wind (25 m/s): ON" else "Hurricane Wind: OFF")
-    if enki_wind_on then
-        fb_social_post("Enki Weather", "Hurricane Warning: 25 m/s winds active across Leonida.")
-    end
 end
 
 local function do_enki_ghost(explicit: boolean?)
@@ -501,9 +481,9 @@ local function do_ricer_repair()
     if veh == nil then
         return
     end
-    ViseHelpers.repair_vehicle(veh)
-    ViseHelpers.set_vehicle_dirt_level(veh, 0.0)
-    hud_toast("Ricer", "Whip repaired & detailed!")
+    local fixed = ViseHelpers.repair_vehicle(veh)
+    local washed = ViseHelpers.set_vehicle_dirt_level(veh, 0.0)
+    hud_toast("Ricer", if fixed and washed then "Whip repaired & detailed!" elseif fixed then "Repaired" else "Repair unavailable")
 end
 
 local function do_ricer_flip()
@@ -511,8 +491,8 @@ local function do_ricer_flip()
     if veh == nil then
         return
     end
-    ViseHelpers.set_vehicle_on_ground_properly(veh)
-    hud_toast("Ricer", "Flipped upright on all 4 wheels!")
+    local placed = ViseHelpers.set_vehicle_on_ground_properly(veh)
+    hud_toast("Ricer", if placed then "Flipped upright" else "No safe ground found")
 end
 
 local function do_ricer_jump()
@@ -532,7 +512,8 @@ local function tick_ricer_hop(dt: number)
     if hop == nil then
         return
     end
-    if not ViseHelpers.entity_exists(hop.veh) then
+    local ped = ViseHelpers.player_ped()
+    if not ped or ViseHelpers.current_vehicle(ped) ~= hop.veh then
         active_hop = nil
         return
     end
@@ -547,7 +528,8 @@ local function tick_ricer_hop(dt: number)
     -- Preserve 100% of current forward/backward/sideways velocity while applying upward jump impulse
     local ok_v, vx, vy, vz = ViseHelpers.entity_velocity(hop.veh, -1)
     if not ok_v then
-        vx, vy, vz = 0.0, 0.0, 0.0
+        active_hop = nil
+        return
     end
     local jump_vz = math.max(vz, 9.8)
     pcall(vise.native.call, "ENTITY::SET_ENTITY_VELOCITY", "h,v3->", hop.veh, vx, vy, jump_vz)
@@ -604,8 +586,12 @@ local function do_ricer_fuel()
     if veh == nil then
         return
     end
-    ViseHelpers.set_petrol_level_fraction(veh, 1.0)
-    hud_toast("Ricer", "Fuel tank topped off (100%)!")
+    local filled = ViseHelpers.set_petrol_level_fraction(veh, 1.0)
+    hud_toast("Ricer", if filled then "Fuel tank full" else "Fuel unavailable")
+end
+
+local function release_model(hash: string)
+    pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", hash)
 end
 
 local function spawn_ricer_veh_now(model_name: string, hash64: string)
@@ -618,7 +604,11 @@ local function spawn_ricer_veh_now(model_name: string, hash64: string)
         return
     end
     local ok_h, heading = ViseHelpers.entity_heading(ped)
-    local h_rad = if ok_h then heading else 0.0
+    if not ok_h then
+        hud_toast("Ricer", "Heading unavailable")
+        return
+    end
+    local h_rad = heading
     local sx = px - math.sin(h_rad) * 5.8
     local sy = py + math.cos(h_rad) * 5.8
     local sz = pz + 0.45
@@ -633,48 +623,48 @@ local function spawn_ricer_veh_now(model_name: string, hash64: string)
         sz,
         h_rad
     )
-    if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-        pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", hash64)
-    end
     if ok_c and acc == 1 then
         if ricer_no_trackers_on then
             apply_clear_wanted(ped)
             wanted_clear_timer = 2.0
         end
-        hud_toast("Ricer", "Spawned " .. model_name .. "!")
+        hud_toast("Ricer", "Delivery accepted: " .. model_name)
     else
         hud_toast("Ricer", "Spawn rejected for " .. model_name)
     end
 end
 
-local function do_ricer_spawn_veh(model_name: string)
+local function queue_vehicle(model_name: string, hash64: string): boolean
+    if pending_veh ~= nil then
+        hud_toast("Ricer","Vehicle already loading")
+        return false
+    end
     if not has_native("VISE::_CREATE_VEHICLE") then
-        hud_toast("Ricer", "VISE::_CREATE_VEHICLE unavailable")
-        return
+        hud_toast("Ricer", "VISE vehicle support unavailable")
+        return false
     end
-    local hash64 = ViseHelpers.model_hash64(model_name)
-    if type(hash64) ~= "string" or hash64 == "" then
-        hud_toast("Ricer", "Invalid vehicle model: " .. model_name)
-        return
+    local owner = ViseHelpers.player_ped()
+    if not owner or ViseHelpers.is_player_switch_in_progress() then
+        hud_toast("Ricer", "Player unavailable")
+        return false
     end
-    if has_native("STREAMING::REQUEST_MODEL") then
-        pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", hash64)
+    local ok,valid = pcall(vise.native.call,"STREAMING::IS_MODEL_A_VEHICLE","u64->b",hash64)
+    if not ok or not valid then
+        hud_toast("Ricer","Invalid vehicle model")
+        return false
     end
-    -- Fast path: if model is already resident in memory, spawn immediately on this tick!
-    if has_native("STREAMING::HAS_MODEL_LOADED") then
-        local ok, res = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", hash64)
-        if ok and res == true then
-            pending_veh = nil
-            spawn_ricer_veh_now(model_name, hash64)
-            return
-        end
+    if not pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", hash64) then
+        hud_toast("Ricer", "Model streaming unavailable")
+        return false
     end
-    pending_veh = {
-        model = model_name,
-        hash64 = hash64,
-        elapsed = 0.0,
-    }
-    hud_toast("Ricer", "Loading " .. model_name .. "...")
+    -- Garage can call us directly, bypassing the queued command dispatcher.
+    effect_owner = owner
+    pending_veh = {model=model_name,hash64=hash64,elapsed=0.0}
+    return true
+end
+
+local function do_ricer_spawn_veh(model_name: string)
+    queue_vehicle(model_name, ViseHelpers.model_hash64(model_name))
 end
 
 local function tick_ricer_veh_spawn(dt: number)
@@ -683,28 +673,15 @@ local function tick_ricer_veh_spawn(dt: number)
         return
     end
     pv.elapsed += dt
-    local loaded = true
-    if has_native("STREAMING::HAS_MODEL_LOADED") then
-        local ok, res = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", pv.hash64)
-        loaded = ok and res == true
-    end
-    if not loaded then
-        if pv.elapsed < 2.5 then
-            if has_native("STREAMING::REQUEST_MODEL") then
-                pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", pv.hash64)
-            end
-            return
-        end
-        pending_veh = nil
-        if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-            pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pv.hash64)
-        end
-        hud_toast("Ricer", "Model load timed out: " .. pv.model)
-        return
-    end
-
+    local ok, loaded = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", pv.hash64)
+    if ok and not loaded and pv.elapsed < 2.5 then return end
     pending_veh = nil
-    spawn_ricer_veh_now(pv.model, pv.hash64)
+    if ok and loaded then
+        spawn_ricer_veh_now(pv.model, pv.hash64)
+    else
+        hud_toast("Ricer", "Model unavailable: " .. pv.model)
+    end
+    release_model(pv.hash64)
 end
 
 -- ============================================================================
@@ -716,7 +693,7 @@ local function fleeca_query_bucket(bucket_hash: number): number?
         return nil
     end
     local ok, bal = pcall(vise.native.call, "VISE::_ADD_CASH", "u32,i64->i64", bucket_hash, 0)
-    if ok and type(bal) == "number" then
+    if ok and in_range(bal,0,999999999) then
         return bal
     end
     return nil
@@ -738,45 +715,40 @@ local function do_fleeca_sync()
     fleeca_save_balances(w, b, s)
 end
 
+local function transact(bucket: number, requested: number): (number, number?)
+    if not in_range(requested,-999999999,999999999) then return 0,nil end
+    local current = fleeca_query_bucket(bucket)
+    if current == nil then return 0,nil end
+    local limit = if bucket == FLEECA_WALLET_BUCKET then FLEECA_WALLET_MAX else 999999999
+    local delta = math.clamp(math.floor(requested),-current,math.max(0,limit-current))
+    if delta == 0 then return 0,current end
+    local ok,after = pcall(vise.native.call,"VISE::_ADD_CASH","u32,i64->i64",bucket,delta)
+    if not ok or not in_range(after,0,999999999) then return 0,nil end
+    local actual = after-current
+    if actual*delta <= 0 or math.abs(actual)>math.abs(delta) then return 0,nil end
+    do_fleeca_sync()
+    return actual,after
+end
+
 local function do_fleeca_delta(bucket_name: string, raw_amount: number)
-    if not has_native("VISE::_ADD_CASH") then
-        hud_toast("Fleeca", "VISE::_ADD_CASH unavailable")
+    local bucket = if bucket_name=="bank" or bucket_name=="buckme" then FLEECA_BANK_BUCKET
+        elseif bucket_name=="stash" then FLEECA_STASH_BUCKET
+        elseif bucket_name=="wallet" or bucket_name=="cash" then FLEECA_WALLET_BUCKET else nil
+    if not bucket then
+        hud_toast("Fleeca","Unknown account")
         return
     end
-    local bucket_hash = FLEECA_WALLET_BUCKET
-    local label = "Wallet Cash"
-    if bucket_name == "bank" or bucket_name == "buckme" then
-        bucket_hash = FLEECA_BANK_BUCKET
-        label = "BuckMe Bank"
-    elseif bucket_name == "stash" then
-        bucket_hash = FLEECA_STASH_BUCKET
-        label = "Stash"
+    local actual,after = transact(bucket,raw_amount)
+    if not after then
+        hud_toast("Fleeca","Transaction unavailable")
+        return
     end
-
-    local delta = math.floor(raw_amount)
-    -- Protect BuckMe purchases by capping Wallet Cash at $1,000,000
-    if bucket_hash == FLEECA_WALLET_BUCKET and delta > 0 then
-        local cur = fleeca_query_bucket(FLEECA_WALLET_BUCKET) or 0
-        if cur >= FLEECA_WALLET_MAX then
-            hud_toast("Fleeca", "Wallet already at $1,000,000 BuckMe-safe cap!")
-            do_fleeca_sync()
-            return
-        end
-        if cur + delta > FLEECA_WALLET_MAX then
-            delta = FLEECA_WALLET_MAX - cur
-        end
+    if actual==0 then
+        hud_toast("Fleeca","No change. Check the balance or cap.")
+        return
     end
-
-    local ok, new_bal = pcall(vise.native.call, "VISE::_ADD_CASH", "u32,i64->i64", bucket_hash, delta)
-    if ok and type(new_bal) == "number" then
-        local sign = if delta >= 0 then "+" else ""
-        local msg = string.format("%s %s$%d (Bal: $%d)", label, sign, delta, math.floor(new_bal))
-        hud_toast("Fleeca", msg)
-        fb_sms_notify("fleeca", "Fleeca Alert: " .. msg)
-    else
-        hud_toast("Fleeca", "Transaction failed for " .. label)
-    end
-    do_fleeca_sync()
+    hud_toast("Fleeca",string.format("%s %s$%d (Bal: $%d)",bucket_name,
+        if actual>0 then "+" else "-",math.abs(actual),after))
 end
 
 -- ============================================================================
@@ -789,11 +761,16 @@ local function make_handle_buf(handle: string): buffer
     return b
 end
 
-local function catfish_safe_delete_ped(handle: string): boolean
-    if not ViseHelpers.entity_exists(handle) then
-        return true
-    end
-    pcall(vise.native.call, "ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", handle, true, true)
+-- _CREATE_PED returns queue acceptance only. Never claim an arbitrary bystander.
+local function matching_ped(handle: string, hash: string): boolean
+    local player = ViseHelpers.player_ped()
+    if not player or handle == player or not ViseHelpers.entity_exists(handle) then return false end
+    local ok, model = pcall(vise.native.call, "ENTITY::GET_ENTITY_MODEL", "h->u64", handle)
+    return ok and type(model) == "string" and string.upper(model) == string.upper(hash)
+end
+
+local function catfish_safe_delete_ped(handle: string, model: string): boolean
+    if not matching_ped(handle, ViseHelpers.model_hash64(model)) then return false end
     local ok = pcall(vise.native.call, "PED::DELETE_PED", "buf->", make_handle_buf(handle))
     if not ok then
         ok = pcall(vise.native.call, "ENTITY::DELETE_ENTITY", "buf->", make_handle_buf(handle))
@@ -829,10 +806,7 @@ local function catfish_publish_state()
     pcall(vise.storage.set, "catfish_keep_on", if sel_keep then 1 else 0)
 end
 
-local function catfish_find_closest_ped_at(x: number, y: number, z: number, radius: number): string?
-    if not has_native("PED::GET_CLOSEST_PED") then
-        return nil
-    end
+local function catfish_find_closest_ped_at(x: number, y: number, z: number, radius: number): (string?, boolean)
     local out_ped = buffer.create(16)
     local ok, found = pcall(
         vise.native.call,
@@ -841,133 +815,90 @@ local function catfish_find_closest_ped_at(x: number, y: number, z: number, radi
         x, y, z, radius,
         true, true, out_ped, false, false, false, false
     )
-    if not ok or found ~= true then
-        return nil
-    end
+    if not ok or type(found) ~= "boolean" then return nil, false end
+    if not found then return nil, true end
     local cand = buffer.readstring(out_ped, 0, 16)
-    if not vise.native.handle_valid(cand) then
-        return nil
-    end
-    local player = ViseHelpers.player_ped()
-    if player ~= nil and cand == player then
-        return nil
-    end
-    if not ViseHelpers.entity_exists(cand) then
-        return nil
-    end
-    return cand
+    if not vise.native.handle_valid(cand) then return nil, false end
+    return cand, true
 end
 
 local function do_catfish_spawn(model_name: string)
+    if pending_ped ~= nil then
+        hud_toast("Catfish", "Already loading a model")
+        return
+    end
+    catfish_publish_state()
+    if #catfish_spawned >= 16 then
+        hud_toast("Catfish", "Despawn a model first")
+        return
+    end
     if not has_native("VISE::_CREATE_PED") then
-        hud_toast("Catfish", "VISE::_CREATE_PED unavailable")
+        hud_toast("Catfish", "VISE ped support unavailable")
         return
     end
-    local hash64 = ViseHelpers.model_hash64(model_name)
-    if type(hash64) ~= "string" or hash64 == "" then
-        hud_toast("Catfish", "Invalid model: " .. model_name)
+    if not ViseHelpers.player_ped() or ViseHelpers.is_player_switch_in_progress() then
+        hud_toast("Catfish", "Player unavailable")
         return
     end
-    if has_native("STREAMING::REQUEST_MODEL") then
-        pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", hash64)
+    local hash = ViseHelpers.model_hash64(model_name)
+    local ok, valid = pcall(vise.native.call, "STREAMING::IS_MODEL_A_PED", "u64->b", hash)
+    if not ok or not valid then
+        hud_toast("Catfish", "Invalid model")
+        return
+    end
+    if not pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", hash) then
+        hud_toast("Catfish", "Model streaming unavailable")
+        return
     end
     pending_ped = {
-        model = model_name,
-        hash64 = hash64,
-        elapsed = 0.0,
-        queued = false,
-        sx = 0.0,
-        sy = 0.0,
-        sz = 0.0,
+        model = model_name, hash64 = hash, elapsed = 0, queued = false, sx = 0, sy = 0, sz = 0,
     }
     hud_toast("Catfish", "Loading " .. model_name .. "...")
 end
 
+local function finish_ped_request(pp: PendingPedSpawn, message: string)
+    pending_ped = nil
+    release_model(pp.hash64)
+    hud_toast("Catfish", message)
+    catfish_publish_state()
+end
+
 local function tick_catfish_ped_spawn(dt: number)
     local pp = pending_ped
-    if pp == nil then
-        return
-    end
+    if not pp then return end
     pp.elapsed += dt
-
     if not pp.queued then
-        local loaded = true
-        if has_native("STREAMING::HAS_MODEL_LOADED") then
-            local ok, res = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", pp.hash64)
-            loaded = ok and res == true
-        end
-        if not loaded then
-            if pp.elapsed < 2.5 then
-                if has_native("STREAMING::REQUEST_MODEL") then
-                    pcall(vise.native.call, "STREAMING::REQUEST_MODEL", "u64->", pp.hash64)
-                end
-                return
-            end
-            pending_ped = nil
-            if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-                pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pp.hash64)
-            end
-            hud_toast("Catfish", "Model timed out: " .. pp.model)
-            return
-        end
-
+        local ok, loaded = pcall(vise.native.call, "STREAMING::HAS_MODEL_LOADED", "u64->b", pp.hash64)
+        if ok and not loaded and pp.elapsed < 2.5 then return end
+        if not ok or not loaded then return finish_ped_request(pp, "Model unavailable") end
         local ped = ViseHelpers.player_ped()
-        if ped == nil then
-            pending_ped = nil
-            return
-        end
+        if not ped then return finish_ped_request(pp, "Player unavailable") end
         local ok_pos, px, py, pz = ViseHelpers.entity_coords(ped, true)
-        if not ok_pos then
-            pending_ped = nil
-            return
-        end
         local ok_h, heading = ViseHelpers.entity_heading(ped)
-        local h_rad = if ok_h then heading else 0.0
-        pp.sx = px - math.sin(h_rad) * 3.0
-        pp.sy = py + math.cos(h_rad) * 3.0
-        pp.sz = pz
-
-        local ok_c, acc = pcall(
-            vise.native.call,
-            "VISE::_CREATE_PED",
-            "u64,v3,f32->i32",
-            pp.hash64,
-            pp.sx,
-            pp.sy,
-            pp.sz,
-            h_rad + math.pi
-        )
-        if not (ok_c and acc == 1) then
-            pending_ped = nil
-            if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-                pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pp.hash64)
-            end
-            hud_toast("Catfish", "Spawn rejected: " .. pp.model)
-            return
-        end
+        if not ok_pos or not ok_h then return finish_ped_request(pp, "Position unavailable") end
+        pp.sx, pp.sy, pp.sz = px - math.sin(heading) * 3, py + math.cos(heading) * 3, pz
+        local occupant, checked = catfish_find_closest_ped_at(pp.sx, pp.sy, pp.sz, 1.25)
+        if occupant or not checked then return finish_ped_request(pp, "Find a clear space") end
+        local accepted, result = pcall(vise.native.call, "VISE::_CREATE_PED", "u64,v3,f32->i32",
+            pp.hash64, pp.sx, pp.sy, pp.sz, heading + math.pi)
+        if not accepted or result ~= 1 then return finish_ped_request(pp, "Spawn rejected") end
         pp.queued = true
         pp.elapsed = 0.0
         return
     end
 
-    -- Poll briefly for the spawned ped handle so Despawn Last/All works cleanly
-    local found = catfish_find_closest_ped_at(pp.sx, pp.sy, pp.sz, 5.0)
-    if found ~= nil then
-        table.insert(catfish_spawned, { handle = found, model = pp.model })
-        pending_ped = nil
-        if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-            pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pp.hash64)
+    local found = catfish_find_closest_ped_at(pp.sx, pp.sy, pp.sz, 0.7)
+    if found and matching_ped(found, pp.hash64) then
+        local ok, x, y, z = ViseHelpers.entity_coords(found, true)
+        if ok and (x - pp.sx)^2 + (y - pp.sy)^2 + (z - pp.sz)^2 <= 0.49 then
+            for _, item in ipairs(catfish_spawned) do
+                if item.handle == found then return finish_ped_request(pp, "Already tracking that model") end
+            end
+            table.insert(catfish_spawned, { handle = found, model = pp.model })
+            return finish_ped_request(pp, "Spawned " .. pp.model .. " (#" .. tostring(#catfish_spawned) .. ")")
         end
-        hud_toast("Catfish", "Spawned " .. pp.model .. " (#" .. tostring(#catfish_spawned) .. ")")
-        catfish_publish_state()
-    elseif pp.elapsed >= 1.5 then
-        pending_ped = nil
-        if has_native("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED") then
-            pcall(vise.native.call, "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", pp.hash64)
-        end
-        hud_toast("Catfish", "Spawned " .. pp.model .. "!")
-        catfish_publish_state()
     end
+    if pp.elapsed >= 1.5 then finish_ped_request(pp, "Spawn unconfirmed. No NPC claimed.") end
 end
 
 local function do_catfish_despawn_last()
@@ -975,8 +906,7 @@ local function do_catfish_despawn_last()
         local last = table.remove(catfish_spawned)
         if last ~= nil then
             catfish_keep_undressed_peds[last.handle] = nil
-            if ViseHelpers.entity_exists(last.handle) then
-                catfish_safe_delete_ped(last.handle)
+            if catfish_safe_delete_ped(last.handle, last.model) then
                 hud_toast("Catfish", "Despawned " .. last.model)
                 catfish_publish_state()
                 return
@@ -991,8 +921,7 @@ local function do_catfish_despawn_all()
     local removed = 0
     for _, item in ipairs(catfish_spawned) do
         catfish_keep_undressed_peds[item.handle] = nil
-        if ViseHelpers.entity_exists(item.handle) then
-            catfish_safe_delete_ped(item.handle)
+        if catfish_safe_delete_ped(item.handle, item.model) then
             removed += 1
         end
     end
@@ -1261,16 +1190,21 @@ local function dispatch_command(q: QueuedCmd)
     elseif cmd == "fleeca_delta" and type(q.bucket) == "string" and type(q.amount) == "number" then
         do_fleeca_delta(q.bucket, q.amount)
     elseif cmd == "ammu_throwables" then
-        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.frag_grenade, 10)
-        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10)
-        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
-        hud_toast("Ammu-Nation", "Dropped Frags, Molotovs & Sticky Bombs!")
+        local accepted = 0
+        for _, name in ipairs({ "frag_grenade", "molotov", "sticky_bomb" }) do
+            if fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS[name], 10) then accepted += 1 end
+        end
+        hud_toast("Ammu-Nation", string.format("%d/3 throwable requests accepted", accepted))
     elseif cmd == "ammu_shocker" then
-        fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
-        hud_toast("Ammu-Nation", "Delivered Coil Shocker!")
+        local accepted = fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
+        hud_toast("Ammu-Nation", if accepted then "Shocker request accepted" else "Inventory unavailable")
 
     -- vcOS Third-Party Control Panel sync via BOTH vise.events (live IPC) and vise.storage
     elseif cmd == "vcos_cfg" then
+        if not in_range(q.filter,0,3) or (q.filter :: number)%1 ~= 0 then q.filter=nil end
+        if not in_range(q.radius,6,30) then q.radius=nil end
+        if not in_range(q.ui_scale,70,145) then q.ui_scale=nil end
+        if not q.filter and not q.radius and not q.ui_scale then return end
         if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
             if type(q.filter) == "number" then
                 pcall(vise.storage.set, "vcos_scan_filter", q.filter)
@@ -1285,88 +1219,30 @@ local function dispatch_command(q: QueuedCmd)
         if type(vise.events) == "table" and type(vise.events.emit) == "function" then
             pcall(vise.events.emit, "vcos_cfg", { filter = q.filter, radius = q.radius, ui_scale = q.ui_scale })
         end
-        local flabel = if q.filter == 1 then "Peds Only" elseif q.filter == 2 then "Vehicles Only" else "All Targets"
-        local slabel = if type(q.ui_scale) == "number" then string.format(" | %d%%", math.floor(q.ui_scale)) else ""
-        hud_toast("vcOS", string.format("%s | %dm%s", flabel, math.floor(q.radius or 14), slabel))
-
-    -- Live Map Tap-to-Teleport from IRL Companion
-    elseif cmd == "teleport" and type(q.x) == "number" and type(q.y) == "number" then
-        local ok_p, ped = ViseHelpers.player_ped()
-        if ok_p and ped ~= nil then
-            local tz = if type(q.z) == "number" then q.z else 50.0
-            pcall(function()
-                vise.native.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", ped, q.x, q.y, tz, false, false, false)
-            end)
-            hud_toast("FruitBowl Map", string.format("Teleported (%.0f, %.0f)", q.x, q.y))
+        local details: { string } = {}
+        if q.filter then
+            local labels = { "All Targets", "Peds Only", "Vehicles Only", "Devices Only" }
+            table.insert(details, labels[q.filter + 1])
         end
-
-    -- FruitBowl Shared Light / Dark Theme sync
-    elseif cmd == "theme" and type(q.theme) == "string" then
-        local th = if q.theme == "light" then "light" else "dark"
-        if type(vise.storage) == "table" and type(vise.storage.set) == "function" then
-            pcall(vise.storage.set, "fruitbowl_theme", th)
-        end
-        hud_toast("FruitBowl", "Theme: " .. (if th == "light" then "Light" else "Dark"))
+        if q.radius then table.insert(details, string.format("%dm", q.radius)) end
+        if q.ui_scale then table.insert(details, string.format("%d%%", q.ui_scale)) end
+        hud_toast("vcOS", table.concat(details, " | "))
 
     -- VISE v0.9.8: Live red unread dot on the FruitBowl home tile (`app_dot`)
     elseif cmd == "tile_dot" then
-        local on = q.on == true or q.on == 1
+        local on = q.on == true
         if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.app_dot) == "function" then
             pcall(vise.gameui.phone.app_dot, 0x4C415001, on)
-        end
-
-    -- VISE v0.9.8: Scripted GPS Route to Blip (`VISE::_START_GPS_ROUTE_TO_BLIP`)
-    -- Draws a compass + world distance marker route WITHOUT touching the player's own waypoint.
-    elseif cmd == "gps_route" and type(q.x) == "number" and type(q.y) == "number" then
-        local tz = if type(q.z) == "number" then q.z else 50.0
-        local ok_b, blip = pcall(function()
-            return vise.native.call("MAP::BLIP_ADD_FOR_COORDS", 0, q.x, q.y, tz)
-        end)
-        if ok_b and blip ~= nil then
-            pcall(function()
-                vise.native.call("VISE::_START_GPS_ROUTE_TO_BLIP", blip)
-            end)
-            hud_toast("FruitBowl GPS", string.format("Route set (%.0f, %.0f)", q.x, q.y))
-        else
-            hud_toast("FruitBowl GPS", "Could not set route blip")
         end
 
     -- VISE v0.9.8: Real `vise.gameui.phone.message_send(thread, body)` API
     -- Note: tile_dot is strictly reserved for FruitBowl app updates.
     elseif cmd == "sms_alert" and type(q.msg) == "string" then
-        local sender = if type(q.sender) == "string" and #q.sender > 0 then q.sender else "FruitBowl"
+        local sender = "FruitBowl"
         if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
             pcall(vise.gameui.phone.message_send, sender, q.msg)
         else
             hud_toast(sender, q.msg)
-        end
-
-    -- VISE v0.9.8: Smooth multi-step 2-way SMS dispatch (Ricer & Ammu-Nation)
-    elseif cmd == "sms_ricer" and type(q.category) == "string" then
-        local cat = string.lower(q.category)
-        local reply = if cat == "bike" then "Ricer Bikes: Bati 801, Sanchez, Shinobi. Call Ricer to drop!"
-            elseif cat == "boat" then "Ricer Boats: Speeder, Dinghy, Jetmax. Call Ricer to drop!"
-            else "Ricer Cars: Coquette, Banshee, Buffalo, Infernus. Call Ricer to drop!"
-        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
-            pcall(vise.gameui.phone.message_send, "Ricer", reply)
-        else
-            hud_toast("Ricer", reply)
-        end
-    elseif cmd == "sms_ammu" and type(q.choice) == "string" then
-        local ch = string.lower(q.choice)
-        if ch == "ammo" then
-            fb_refill_ammo()
-        elseif ch == "throwables" then
-            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10)
-            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
-        elseif ch == "shocker" then
-            fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.coil_shocker, 25)
-        end
-        local msg = "Ammu-Nation: Delivered " .. ch .. " right to your pack."
-        if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" and type(vise.gameui.phone.message_send) == "function" then
-            pcall(vise.gameui.phone.message_send, "Ammu-Nation", msg)
-        else
-            hud_toast("Ammu-Nation", msg)
         end
 
     -- Catfish (Ped & Animal Spawner + Safe Nearby Ped Clothing Control)
@@ -1393,102 +1269,26 @@ end
 -- Real-time VISE Event Bus Handler (`ifruit-companion.asi` -> `fruitbowl.luau`)
 -- ============================================================================
 
-local FRUITBOWL_VERSION = "1.2.3"
-local fb_contact_ids: { [string]: number } = {}
-local fb_gps_last_ms = 0
-
-local function fb_phone_api(): any
-    if type(vise.gameui) == "table" and type(vise.gameui.phone) == "table" then
-        return vise.gameui.phone
-    end
-    return nil
-end
-
-local function fb_send_sms(sender: string, body: string)
-    local p = fb_phone_api()
-    if p and type(p.message_send) == "function" then
-        local ok, res, err = pcall(p.message_send, sender, body)
-        if type(vise.log) == "function" then
-            vise.log(string.format("[FruitBowl] sms '%s' ok=%s res=%s err=%s", sender, tostring(ok), tostring(res), tostring(err)))
-        end
-    else
-        if type(vise.log) == "function" then
-            vise.log("[FruitBowl] sms API unavailable; using toast")
-        end
-        hud_toast(sender, body)
-    end
-end
-
--- Check for freshly updated FruitBowl version and notify via real VISE 0.9.8 message_send.
-local function fb_notify_if_updated()
-    local p = fb_phone_api()
-    if type(vise.storage) ~= "table" or type(vise.storage.get) ~= "function" then
-        return
-    end
-    local ok, prev = pcall(vise.storage.get, "fruitbowl_last_version")
-    if ok and prev == FRUITBOWL_VERSION then
-        return
-    end
-    pcall(vise.storage.set, "fruitbowl_last_version", FRUITBOWL_VERSION)
-    if p and type(p.app_dot) == "function" then
-        pcall(p.app_dot, 0x4C415001, false)
-    end
-    fb_send_sms("FruitBowl", "FruitBowl updated to v1.3.0! New: Live Map, iOS/Android nav, Light/Dark theme, haptics & custom Contacts.")
-end
-
--- VISE v0.9.8: Register FruitBowl, Ricer, Ammu-Nation & vcOS as callable native Contacts
--- with registered custom picture icons (avoids Lucia's default fallback face).
-local function fb_register_picture_icon(key: string, rel_path: string): string?
-    if type(vise.gameui) == "table" and type(vise.gameui.picture) == "table" and type(vise.gameui.picture.add) == "function" then
-        local ok, pic_key = pcall(vise.gameui.picture.add, key, rel_path)
-        if ok and pic_key ~= nil then
-            return pic_key
-        end
-    end
-    return key
-end
-
-local function fb_register_contacts_and_sms()
-    local p = fb_phone_api()
-    if not p or type(p.contact_add) ~= "function" then
-        return
-    end
-    local defs = {
-        { key = "fruitbowl", name = "FruitBowl", sub = "App Hub v" .. FRUITBOWL_VERSION, icon = "fruitbowl_icons/fruitbowl_icon.png", choices = { "Toggle Theme", "Check Updates" }, intro = "FruitBowl Hub online. Call us anytime to toggle theme or check updates." },
-        { key = "ricer", name = "Ricer", sub = "Vehicle Dispatch", icon = "fruitbowl_icons/ricer_icon.png", choices = { "Drop Car", "Drop Bike", "Drop Boat" }, intro = "Need wheels? Call Ricer and pick Car, Bike, or Boat." },
-        { key = "ammu", name = "Ammu-Nation", sub = "Tactical Supply", icon = "fruitbowl_icons/ammu_icon.png", choices = { "Refill Ammo", "Throwables", "Coil Shocker" }, intro = "Locked and loaded. Call Ammu-Nation for instant drops." },
-        { key = "vcos", name = "vcOS", sub = "ctOS Link", icon = "fruitbowl_icons/companion_icon.png", choices = { "All Targets", "Peds Only", "Vehicles Only" }, intro = "vcOS ready. Call to switch scanner filter mode." },
-    }
-    for _, d in ipairs(defs) do
-        local pic_key = fb_register_picture_icon("fb_contact_" .. d.key, d.icon)
-        local ok, id = pcall(p.contact_add, d.name, d.sub, pic_key, d.choices, true)
-        if ok and type(id) == "number" then
-            fb_contact_ids[d.key] = id
-        end
-        if d.intro then
-            fb_send_sms(d.name, d.intro)
-        end
-    end
-end
-
--- Poll callable contact choices & push live player GPS to %LOCALAPPDATA%\larp\player_pos.json.
--- Removed fb_tick_v13 (os.clock() is nil in VISE sandboxed Luau and stopped on_tick!).
--- Pause menu / Contacts / Live Map tick hooks are disabled so FruitBowl's main on_tick runs cleanly.
-
 local function parse_json_str(raw: string, key: string): string?
-    return string.match(raw, '"' .. key .. '"%s*:%s*"([^"]*)"')
+    local value = string.match(raw, '"' .. key .. '"%s*:%s*"([^"]*)"')
+    return value
 end
 
 local function parse_json_num(raw: string, key: string): number?
-    local s = string.match(raw, '"' .. key .. '"%s*:%s*([%-]?%d+%.?%d*)')
+    local s = string.match(raw, '"' .. key .. '"%s*:%s*([%-]?%d+%.?%d*[eE]?[+%-]?%d*)%s*[,}]')
     if s ~= nil then
         return tonumber(s)
     end
     return nil
 end
 
-if type(vise.events) == "table" and type(vise.events.on) == "function" then
-    vise.events.on("fruitbowl:cmd", function(payload: any)
+local function too_long(value: string?, limit: number): boolean
+    return value ~= nil and string.len(value) > limit
+end
+
+if vise.events then
+    pcall(vise.events.on, "fruitbowl:cmd", function(payload: any)
+        if #cmd_queue >= 48 or (type(payload) == "string" and #payload > 4096) then return end
         local cmd: string? = nil
         local msg: string? = nil
         local weather: string? = nil
@@ -1540,7 +1340,14 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             end
         end
 
-        if cmd ~= nil and cmd ~= "" then
+        if not cmd or too_long(cmd, 48) then return end
+        if too_long(msg, 240) or too_long(weather, 32) or too_long(bucket, 16) then return end
+        if too_long(slot, 64) or (idx and (not in_range(idx, 1, 6) or idx % 1 ~= 0)) then return end
+        if model and (too_long(model, 96) or not string.match(model, "^[%w_]+$")) then return end
+        if hour and (not in_range(hour, 0, 23) or hour % 1 ~= 0) then return end
+        if level and not in_range(level,-100,100) then return end
+        if amount and (not in_range(amount, -999999999, 999999999) or amount % 1 ~= 0) then return end
+        if cmd ~= "" then
             table.insert(cmd_queue, {
                 cmd = cmd,
                 msg = msg,
@@ -1565,6 +1372,59 @@ end
 -- Main Tick & Unload Lifecycle
 -- ============================================================================
 
+-- The flags below belong to one protagonist. Release only enabled effects.
+-- Global weather and ammo cheats have their own cleanup in vise_helpers.
+local function has_player_effects(): boolean
+    return matcha_stamina_on or matcha_no_ragdoll_on or matcha_never_drown_on or matcha_one_punch_on
+        or matcha_god_mode_on or inf_ammo_on or ammu_dmg_5x_on or ammu_no_crits_on
+        or ricer_no_trackers_on or wanted_clear_timer > 0 or active_hop ~= nil
+        or pending_ped ~= nil or pending_veh ~= nil
+end
+
+local function clear_player_effects()
+    local ped = effect_owner
+    effect_owner = nil
+    if ped and ViseHelpers.entity_exists(ped) then
+        if matcha_stamina_on then ViseHelpers.set_infinite_stamina(ped, false) end
+        if matcha_no_ragdoll_on then ViseHelpers.set_no_ragdoll(ped, false) end
+        if matcha_never_drown_on then ViseHelpers.set_never_drown(ped, false) end
+        if matcha_one_punch_on or ammu_dmg_5x_on then ViseHelpers.set_outgoing_damage_multiplier(ped, 1.0) end
+        if matcha_god_mode_on then pcall(vise.native.call, "ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", ped, false) end
+        if inf_ammo_on then
+            ViseHelpers.set_infinite_ammo_all(ped, false)
+            ViseHelpers.set_infinite_ammo_clip(ped, false)
+        end
+        if ammu_no_crits_on then ViseHelpers.set_no_critical_hits(ped, false) end
+    end
+    matcha_stamina_on, matcha_no_ragdoll_on, matcha_never_drown_on = false, false, false
+    matcha_one_punch_on, matcha_god_mode_on = false, false
+    inf_ammo_on, ammu_dmg_5x_on, ammu_no_crits_on = false, false, false
+    wanted_clear_timer, ricer_no_trackers_on, active_hop = 0, false, nil
+end
+
+local play = Play.new({
+    deliver = queue_vehicle,
+    repair = do_ricer_repair,
+    command = dispatch_command,
+    balances = function()
+        -- Read on open or explicit refresh. Never book a delta from the balance page.
+        return {
+            wallet = fleeca_query_bucket(FLEECA_WALLET_BUCKET),
+            bank = fleeca_query_bucket(FLEECA_BANK_BUCKET),
+            stash = fleeca_query_bucket(FLEECA_STASH_BUCKET),
+        }
+    end,
+    pay = function(amount: number)
+        local actual = transact(FLEECA_WALLET_BUCKET,amount)
+        return actual
+    end,
+    filter = function(index: number)
+        dispatch_command({cmd="vcos_cfg",filter=index})
+    end,
+})
+
+vise.ui.on_hud(function() play:draw() end)
+
 vise.on_tick(function(dt: number)
     local step_dt = ViseHelpers.safe_dt(dt, 0.1)
 
@@ -1579,12 +1439,31 @@ vise.on_tick(function(dt: number)
         end
     end
 
+    if not has_player_effects() then effect_owner = nil end
+    if vise.native.available() and (effect_owner ~= nil or #cmd_queue > 0) then
+        local player = ViseHelpers.player_ped()
+        if effect_owner and (player ~= effect_owner or ViseHelpers.is_player_switch_in_progress()) then
+            clear_player_effects()
+            if pending_ped then
+                release_model(pending_ped.hash64)
+                pending_ped = nil
+            end
+            if pending_veh then
+                release_model(pending_veh.hash64)
+                pending_veh = nil
+            end
+        end
+        if #cmd_queue > 0 then effect_owner = player end
+    end
+    play:tick(step_dt)
+
     -- Drain queued fruitbowl:cmd events strictly on the script tick thread
     if #cmd_queue > 0 then
         local batch = cmd_queue
         cmd_queue = {}
         for _, q in ipairs(batch) do
-            dispatch_command(q)
+            local ok, err = pcall(dispatch_command,q)
+            if not ok then vise.log("[FruitBowl] Command failed "..q.cmd.." "..tostring(err)) end
         end
     end
 
@@ -1641,6 +1520,17 @@ vise.on_tick(function(dt: number)
 end)
 
 vise.on_unload(function()
+    play:unload()
+    clear_player_effects()
+    if pending_veh then
+        release_model(pending_veh.hash64)
+        pending_veh=nil
+    end
+    if pending_ped then
+        release_model(pending_ped.hash64)
+    end
+    pending_ped=nil
+    table.clear(cmd_queue)
     active_hop = nil
     wanted_clear_timer = 0.0
 

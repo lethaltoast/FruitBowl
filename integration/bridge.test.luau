@@ -1,0 +1,85 @@
+local T = require("vise_test")
+
+local function available()
+    T.fake("PLAYER::PLAYER_PED_ID", "h", 1)
+    T.fake("ENTITY::GET_ENTITY_COORDS", "v3", 90, 101, 5)
+    T.fake("ENTITY::DOES_ENTITY_EXIST", "b", true)
+    T.fake("GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD", "b", true)
+    T.fake_out_buf("GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD", 3, "f32", 0.5)
+    T.fake_out_buf("GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD", 4, "f32", 0.5)
+    T.fake("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE", "h", 2)
+    local words = buffer.create(8)
+    buffer.writeu32(words, 0, 0xF5A236F6)
+    buffer.writeu32(words, 4, 0x12A9C71E)
+    T.fake("ENTITY::GET_ENTITY_MODEL", "v3", buffer.readf32(words, 0), buffer.readf32(words, 4), 0)
+end
+
+local function engage()
+    T.clear_events()
+    T.pad_hold("DPAD_UP")
+    T.wait(950)
+    T.pad_release("DPAD_UP")
+    T.wait(150)
+end
+
+local function shown()
+    local events = T.events("vcos:hud")
+    T.truthy(#events > 0)
+    for _, e in ipairs(events) do
+        if string.find(e.payload, "FLEECA ATM", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+T.test("FruitBowl device-only mode reaches vcOS, persists in both stores and works after reload", function()
+    T.reset()
+    available()
+    vise.events.emit("fruitbowl:cmd", { cmd = "vcos_cfg", filter = 3, radius = 18, ui_scale = 118 })
+    T.wait(400)
+    engage()
+    T.truthy(shown())
+    T.assert_not_called("PED::GET_PED_NEARBY_PEDS")
+    T.assert_not_called("PED::GET_PED_NEARBY_VEHICLES")
+    for _, stem in ipairs({ "fruitbowl", "vcos" }) do
+        local values, exists = T.storage_read(stem)
+        T.truthy(exists, stem)
+        T.equal(values.vcos_scan_filter, 3)
+        T.equal(values.vcos_scan_radius, 18)
+        T.equal(values.vcos_ui_scale, 118)
+    end
+    T.truthy(T.reload("vcos") > 0)
+    engage()
+    T.truthy(shown())
+    T.assert_not_called("VISE::_ADD_CASH")
+end)
+
+T.test("invalid settings do not corrupt a valid config and a filter change aborts an ATM", function()
+    T.reset()
+    T.truthy(T.reload("vcos") > 0)
+    available()
+    vise.events.emit("fruitbowl:cmd", { cmd = "vcos_cfg", filter = 3, radius = 18, ui_scale = 118 })
+    T.wait(200)
+    engage()
+    T.clear_events()
+    vise.events.emit("fruitbowl:cmd", { cmd = "vcos_cfg", filter = 4, radius = 52, ui_scale = 0 })
+    T.wait(400)
+    T.equal(#T.events("vcos_cfg"), 0)
+    T.truthy(shown())
+    T.pad_press("A")
+    T.wait(65)
+    T.assert_called("STREAMING::REQUEST_NAMED_PTFX_ASSET", 1)
+    vise.events.emit("fruitbowl:cmd", { cmd = "vcos_cfg", filter = 1 })
+    T.wait(300)
+    T.clear_events()
+    T.wait(450)
+    T.equal(shown(), false)
+    T.assert_called("PED::GET_PED_NEARBY_PEDS")
+    T.assert_called("STREAMING::REMOVE_NAMED_PTFX_ASSET", 1)
+    T.assert_not_called("VISE::_ADD_CASH")
+    local values = T.storage_read("vcos")
+    T.equal(values.vcos_scan_filter, 1)
+    T.equal(values.vcos_scan_radius, 18)
+    T.equal(values.vcos_ui_scale, 118)
+end)
