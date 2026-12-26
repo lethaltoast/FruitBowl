@@ -11,7 +11,7 @@ $hostExe = 'D:\VISE-Offline-Luau-0.1.0-windows-x64\bin\vise-mod-test.exe'
 .\tests\install.tests.ps1
 ```
 
-The offline host runs the shipping gameplay script and Play library against VISE's real Luau plugin, libraries and 1.0.2.1 profile. It simulates inputs and native results. Tests cover courier rules, pursuit streaks, payments, garage slots, model request cleanup, arcade state, phone navigation and gameplay commands.
+The offline host runs the shipping gameplay script and Play library against VISE's real Luau plugin, libraries and 1.0.2.1 profile. It simulates inputs and native results. Tests cover courier rules, pursuit streaks, payments, garage slots, model request cleanup, arcade state, keyboard and controller navigation, overlay ownership and gameplay commands.
 
 The installer test creates files under the temporary directory and reports the path so you can inspect the result. It checks dependency failures, preview, source checkout resolution, reinstall, modified files, damaged backups, rollback and preservation of unrelated files. To test a Play distribution, pass `-Package` with the extracted FruitBowl directory. Neither test starts the game or the companion.
 
@@ -23,7 +23,7 @@ Point `-VcOSDir` at a checkout of vcOS 1.1.0 containing `payload\scripts`. The f
 .\tests\verify.ps1 -RunnerDir $runner -TestExe $hostExe -VcOSDir 'D:\src\vcOS'
 ```
 
-The extra tests stage the two entries and their modules together in a temporary folder. They exercise device targeting, shared configuration, independent storage on reload, rejected values and cancelling a trace on a filter change.
+The extra tests stage the two entries and their modules together in a temporary folder. They exercise device targeting, shared configuration, independent storage on reload, rejected values, cancelling a trace on a filter change and focus handoff when holding D-pad Up in Play.
 
 ## Live acceptance before release
 
