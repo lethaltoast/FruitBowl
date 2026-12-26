@@ -1,6 +1,20 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl v1.2.5 (Multi-Runner Port of FruitBasket) + iFruit Companion
+# FruitBowl • Play 1.3.0 preview
+
+Play adds driving jobs, a three-slot garage, a timing game, vehicle and city services, read-only balances and vcOS scanner settings to the in-game phone. It targets **GTA VI 1.0.2.1** with [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10) and the standard Luau and GameUI libraries. The standalone installer leaves the companion, network settings and runner source untouched.
+
+Close the game, back up your save and run this from the directory containing this README. Replace the example path with the folder containing the runner's plugins and scripts.
+
+~~~powershell
+.\FruitBowl\install-play.ps1 -RunnerDir 'D:\Games\Runner'
+~~~
+
+Choose **Play** on the in-game phone, or use **LB + D-pad Down** or **Shift + G** while the phone is open. See the [Play guide](FruitBowl/PLAY.md) for controls, payouts and rollback. See [TESTING.md](TESTING.md) for the offline harness and live acceptance checklist. The feature list and installation steps below describe the earlier full package, which is separate from Play setup.
+
+---
+
+## Earlier full package
 
 **FruitBowl v1.2.5** supports **Vodka**, **larp-more-better (LMB / CNF)**, **VIctory - Bogdy**, and **PengVIn** (Windows/Proton) with **native D3D12 flat-portrait iFruit Companion streaming** across Vodka, LMB, and VIctory-Bogdy! **Requires VISE v0.9.8+.**
 

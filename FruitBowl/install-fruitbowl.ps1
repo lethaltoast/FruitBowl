@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  1-Click Interactive Installer & Feature Picker for FruitBowl v1.2.4 + iFruit Companion (Vodka, PengVIn, VIctory-Bogdy, larp-more-better).
+  1-Click Interactive Installer & Feature Picker for FruitBowl v1.3.0 + iFruit Companion (Vodka, PengVIn, VIctory-Bogdy, larp-more-better).
 .DESCRIPTION
   Multi-select runner chooser supporting Vodka, PengVIn (Windows/Proton), VIctory-Bogdy, and larp-more-better (LMB / CNF).
   Re-runnable anytime from <RunnerDir>\mods\FruitBowl\install-fruitbowl.ps1 (or from an extracted FruitBowl\ folder):
@@ -287,9 +287,25 @@ function Install-FruitBowlPayload {
         Write-Host "  Install VISE via Americas Launcher / PortWatch (1-click) before launching GTA VI." -ForegroundColor Yellow
     }
 
+    # Play depends on the stock 0.9.10 UI provider and Luau libraries.
+    $manifest = Join-Path $VodkaReleaseDir 'vise-bundle.json'
+    if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+        $version = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).version
+        if ([version]$version -lt [version]'0.9.10') { throw "VISE $version is too old. Install VISE 0.9.10 first." }
+    }
+    foreach ($required in @('plugins\vise-luau.asi','scripts\lib\game_ui.luau','scripts\lib\game_ui_native.luau',
+        'scripts\lib\prompt_helpers.luau','scripts\lib\list_menu_helpers.luau',
+        'scripts\lib\phone_app.luau','scripts\lib\vise_helpers.luau')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $VodkaReleaseDir $required) -PathType Leaf)) {
+            throw "Install the VISE 0.9.10 runner bundle first. Missing $required."
+        }
+    }
+
     # Resolve payload source (payload/ subfolder inside FruitBowl/)
     $srcPlugin = Join-Path $scriptDir "payload\plugins\ifruit-companion.asi"
     $srcScript = Join-Path $scriptDir "payload\scripts\fruitbowl.luau"
+    $srcPlay = Join-Path $scriptDir "payload\scripts\lib\fruitbowl_play.luau"
+    if (-not (Test-Path -LiteralPath $srcPlay -PathType Leaf)) { throw "Missing FruitBowl Play module" }
     $srcIcons  = Join-Path $scriptDir "payload\scripts\fruitbowl_icons"
 
     $dstPlugin = Join-Path $pluginsDir "ifruit-companion.asi"
@@ -312,6 +328,8 @@ function Install-FruitBowlPayload {
         throw "Missing required payload file: $srcPlugin"
     }
 
+    [IO.Directory]::CreateDirectory((Join-Path $scriptsDir "lib")) | Out-Null
+    Copy-Item -LiteralPath $srcPlay -Destination (Join-Path $scriptsDir "lib\fruitbowl_play.luau") -Force
     if (Test-Path $srcScript) {
         Copy-Item -Path $srcScript -Destination $dstScript -Force
         Write-Host "[FruitBowl] Deployed scripts\fruitbowl.luau" -ForegroundColor Green
@@ -322,7 +340,6 @@ function Install-FruitBowlPayload {
     }
 
     if (Test-Path $srcIcons) {
-        Remove-Item -Path (Join-Path $iconsDir "*") -Force -ErrorAction SilentlyContinue
         Copy-Item -Path (Join-Path $srcIcons "*.png") -Destination $iconsDir -Force
         $iconCount = (Get-ChildItem -Path $iconsDir -Filter "*.png").Count
         Write-Host "[FruitBowl] Deployed $iconCount circular PNG icons into scripts\fruitbowl_icons\" -ForegroundColor Green
@@ -339,6 +356,8 @@ function Install-FruitBowlPayload {
     if ($normScript -ne $normMod) {
         $managedRootFiles = @(
             "install-fruitbowl.ps1",
+            "install-play.ps1",
+            "PLAY.md",
             "uninstall-fruitbowl.ps1",
             "patch-vodka-phone.ps1",
             "fruitbowl-logo.png",
@@ -511,7 +530,7 @@ function Set-InstallProfile {
 
 Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "  FruitBowl v1.2.4 + iFruit Companion — Multi-Runner Installer" -ForegroundColor Cyan
+Write-Host "  FruitBowl v1.3.0 + iFruit Companion — Multi-Runner Installer" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -587,7 +606,7 @@ while ($true) {
         }
         "Q" {
             Write-Host ""
-            Write-Host "[FruitBowl] Goodbye! Enjoy FruitBowl v1.2.4." -ForegroundColor Green
+            Write-Host "[FruitBowl] Goodbye! Enjoy FruitBowl v1.3.0." -ForegroundColor Green
             Write-Host ""
             exit 0
         }

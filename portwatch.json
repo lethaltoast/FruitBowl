@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "id": "lethaltoast.fruitbowl",
   "name": "FruitBowl",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "author": "lethaltoast",
-  "description": "FruitBowl v1.2.5 (Vodka, larp-more-better, VIctory-Bogdy, PengVIn) + iFruit Companion: native D3D12 flat-portrait patchers for Vodka/LMB/Bogdy, PengVIn screen-crop fallback, multi-runner installer, 4ms MJPEG pump, smart stow/lock, Android/iOS nav, haptics, Light/Dark theme & live vcOS sync. Requires VISE v0.9.8+.",
+  "description": "FruitBowl for GTA VI 1.0.2.1. Play adds Dispatch, a three-slot garage, a timing game and vcOS device filters. Separate game-only installer included.",
   "game": "gtavi",
   "gameVersion": "1.0.2.1",
   "category": "Gameplay & UI",
   "repository": "https://github.com/lethaltoast/FruitBowl",
-  "releaseAsset": "FruitBowl-v1.2.5-PortWatch.zip",
+  "releaseAsset": "FruitBowl-v1.3.0-PortWatch.zip",
   "installTarget": "vodka-mods",
   "files": [
     "FruitBowl/install-fruitbowl.ps1",
@@ -25,15 +25,18 @@
     "FruitBowl/payload/scripts/fruitbowl_icons/",
     "FruitBowl/fruitbowl-logo.png",
     "FruitBowl/portwatch.json",
-    "FruitBowl/README.md"
+    "FruitBowl/README.md",
+    "FruitBowl/payload/scripts/lib/fruitbowl_play.luau",
+    "FruitBowl/install-play.ps1",
+    "FruitBowl/PLAY.md"
   ],
   "dependencies": [
     {
       "id": "vise",
-      "name": "VISE (VI Script Engine) v0.9.8+",
-      "version": ">=0.9.8",
+      "name": "VISE (VI Script Engine)",
+      "version": ">=0.9.10",
       "required": true,
-      "notes": "Requires VISE v0.9.8+ for Luau native execution, left-sidebar VISE Plugins menu, updated 0x4C4150xx phone tile IDs, and ABI 1.10 features."
+      "notes": "Targets VISE 0.9.10 with Luau and scripts/lib on GTA VI 1.0.2.1."
     }
   ],
   "optionalIntegrations": [

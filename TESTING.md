@@ -1,0 +1,37 @@
+# Checking FruitBowl Play 1.3.0
+
+## Offline gameplay and installation
+
+Extract the Windows x64 Runner Bundle and Developer SDK from [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10). Choose the runner folder containing `scripts`, `profiles` and `plugins`. The offline Luau test executable is inside the Developer SDK. From this repository root in PowerShell, substitute your paths.
+
+```powershell
+$runner = 'D:\VISE-Runner-Bundle-0.9.10-windows-x64'
+$hostExe = 'D:\VISE-Offline-Luau-0.1.0-windows-x64\bin\vise-mod-test.exe'
+.\tests\verify.ps1 -RunnerDir $runner -TestExe $hostExe
+.\tests\install.tests.ps1
+```
+
+The offline host runs the shipping gameplay script and Play library against VISE's real Luau plugin, libraries and 1.0.2.1 profile. It simulates inputs and native results. Tests cover courier rules, pursuit streaks, payments, garage slots, model request cleanup, arcade state, phone navigation and gameplay commands.
+
+The installer test creates files under the temporary directory and reports the path so you can inspect the result. It checks dependency failures, preview, source checkout resolution, reinstall, modified files, damaged backups, rollback and preservation of unrelated files. To test a Play distribution, pass `-Package` with the extracted FruitBowl directory. Neither test starts the game or the companion.
+
+## Optional joint test with vcOS
+
+Point `-VcOSDir` at a checkout of vcOS 1.1.0 containing `payload\scripts`. The following also runs the standalone tests.
+
+```powershell
+.\tests\verify.ps1 -RunnerDir $runner -TestExe $hostExe -VcOSDir 'D:\src\vcOS'
+```
+
+The extra tests stage the two entries and their modules together in a temporary folder. They exercise device targeting, shared configuration, independent storage on reload, rejected values and cancelling a trace on a filter change.
+
+## Live acceptance before release
+
+Use a backed-up single-player save on GTA VI 1.0.2.1. Follow [the Play guide](FruitBowl/PLAY.md) and record the runner build, input device, resolution and any script errors.
+
+- [ ] Open Play from the phone and both shortcut methods. Check menu alignment, scrolling, Back, stowing and reopening. A single press should select once. The underlying phone should regain focus after closing.
+- [ ] Drive to a courier pin, move the waypoint during the job and finish at the original position. Check wallet credit, clean bonus, damage, changing vehicles, timeout and cancellation.
+- [ ] Start Air support during a pursuit, briefly slow down and rebuild a full streak. Check the wanted level after success and after expiry.
+- [ ] Save a car, cancel and confirm a replacement, restart and deliver a copy in an open area. Check the cooldown and a failed delivery.
+- [ ] Play Pulse through three misses, restart and confirm the best score. Check vehicle services, health, weather and time. Browsing choices and viewing balances should leave settings and money untouched.
+- [ ] With vcOS present, change filters, range and size and check focus handoff. Repeat Play without vcOS. Close the runner, undo setup and compare the original scripts, icons and unrelated plugins.
