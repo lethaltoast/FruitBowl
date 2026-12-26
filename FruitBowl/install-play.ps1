@@ -12,8 +12,27 @@ if (Test-Path -LiteralPath (Join-Path $root 'target\release\plugins\vise-luau.as
 if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw 'Select a VISE runner folder.' }
 $source = Join-Path $PSScriptRoot 'payload'
 $backup = Join-Path $root 'mods\FruitBowl-Play-backup'
-$files = @('scripts\lib\fruitbowl_play.luau', 'scripts\fruitbowl_icons\ricer_icon.png', 'scripts\fruitbowl.luau')
+$files = @('scripts\lib\fruitbowl_pace.luau', 'scripts\lib\fruitbowl_routes.luau', 'scripts\lib\fruitbowl_arcade.luau', 'scripts\lib\fruitbowl_play.luau', 'scripts\fruitbowl_icons\ricer_icon.png', 'scripts\fruitbowl.luau')
 $record = Join-Path $backup 'original.json'
+
+# Stage and hash each file beside its destination before replacing it.
+# A failed copy must never truncate a working script, plugin, or backup.
+function Copy-PlayFile([string]$Source, [string]$Target, [string]$Expected) {
+    $parent = [IO.Path]::GetDirectoryName($Target)
+    [IO.Directory]::CreateDirectory($parent) | Out-Null
+    $stage = Join-Path $parent ('.Play-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::Copy($Source, $stage, $false)
+        if ((Get-FileHash -LiteralPath $stage).Hash -ne $Expected) { throw "Copy verification failed at $Target." }
+        if ([IO.File]::Exists($Target)) {
+            [IO.File]::Replace($stage, $Target, [NullString]::Value)
+        } else {
+            [IO.File]::Move($stage, $Target)
+        }
+    } finally {
+        if ([IO.File]::Exists($stage)) { Remove-Item -LiteralPath $stage -Force }
+    }
+}
 
 function Assert-PlayPath([string]$RelativePath) {
     $node = $root
@@ -40,6 +59,10 @@ if ($Undo -and -not $hasBackup) { throw 'No Play backup exists in this runner.' 
 # Reinstallation must be as careful as rollback about edits and damaged backups.
 if ($hasBackup) {
     $original = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+    if ($null -eq $original -or @($original.PSObject.Properties.Name).Count -ne $files.Count -or
+        (Compare-Object -ReferenceObject $files -DifferenceObject @($original.PSObject.Properties.Name))) {
+        throw 'This backup belongs to a different Play package or is incomplete. Run -Undo with the original package first.'
+    }
     foreach ($name in $files) {
         $dest = Join-Path $root $name
         $src = Join-Path $source $name
@@ -61,9 +84,7 @@ if ($Undo) {
     foreach ($name in $files) {
         $dest = Join-Path $root $name
         if ($original.$name -ne 'absent') {
-            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
-            Copy-Item -LiteralPath (Join-Path $backup $name) -Destination $dest -Force
-            if ((Get-FileHash -LiteralPath $dest).Hash -ne $original.$name) { throw "Restore verification failed for $name." }
+            Copy-PlayFile (Join-Path $backup $name) $dest $original.$name
         } elseif (Test-Path -LiteralPath $dest -PathType Leaf) {
             Remove-Item -LiteralPath $dest -Force
         }
@@ -75,7 +96,7 @@ if ($Undo) {
 
 foreach ($file in @('plugins\vise-luau.asi','scripts\lib\game_ui.luau','scripts\lib\game_ui_native.luau',
         'scripts\lib\prompt_helpers.luau','scripts\lib\list_menu_helpers.luau',
-        'scripts\lib\phone_app.luau','scripts\lib\vise_helpers.luau')) {
+        'scripts\lib\phone_app.luau','scripts\lib\vise_helpers.luau','scripts\lib\world_nav.luau')) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) {
         throw "Install VISE 0.9.10 first. Missing $file."
     }
@@ -97,12 +118,17 @@ if (-not $hasBackup) {
         $copy = Join-Path $backup $name
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($copy)) | Out-Null
         if (Test-Path -LiteralPath $dest -PathType Leaf) {
-            Copy-Item -LiteralPath $dest -Destination $copy -Force
             $original[$name] = (Get-FileHash -LiteralPath $dest).Hash
-            if ((Get-FileHash -LiteralPath $copy).Hash -ne $original[$name]) { throw "Backup verification failed for $name." }
+            Copy-PlayFile $dest $copy $original[$name]
         } else { $original[$name] = 'absent' }
     }
-    $original | ConvertTo-Json | Set-Content -LiteralPath $record -Encoding UTF8
+    $stage = $record + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        $original | ConvertTo-Json | Set-Content -LiteralPath $stage -Encoding UTF8
+        [IO.File]::Move($stage, $record)
+    } finally {
+        if ([IO.File]::Exists($stage)) { Remove-Item -LiteralPath $stage -Force }
+    }
 }
 foreach ($name in $files) {
     $dest = Join-Path $root $name
@@ -110,9 +136,6 @@ foreach ($name in $files) {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
     if ((Test-Path -LiteralPath $dest -PathType Leaf) -and
         (Get-FileHash -LiteralPath $src).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) { continue }
-    Copy-Item -LiteralPath $src -Destination $dest -Force
-    if ((Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
-        throw "Copy check failed for $name. Use -Undo to restore the original files."
-    }
+    Copy-PlayFile $src $dest (Get-FileHash -LiteralPath $src).Hash
 }
 Write-Host "FruitBowl Play installed at $root. Re-run with -Undo to roll back."

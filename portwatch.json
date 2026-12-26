@@ -4,7 +4,7 @@
   "name": "FruitBowl",
   "version": "1.3.0",
   "author": "lethaltoast",
-  "description": "FruitBowl for GTA VI 1.0.2.1. Play adds Dispatch, a three-slot garage, a timing game and vcOS device filters. Separate game-only installer included.",
+  "description": "FruitBowl for GTA VI 1.0.2.1. Play adds custom time trials with personal bests, driving jobs, a garage, two arcade games and vcOS settings and status. Separate gameplay installer included.",
   "game": "gtavi",
   "gameVersion": "1.0.2.1",
   "category": "Gameplay & UI",
@@ -26,6 +26,9 @@
     "FruitBowl/fruitbowl-logo.png",
     "FruitBowl/portwatch.json",
     "FruitBowl/README.md",
+    "FruitBowl/payload/scripts/lib/fruitbowl_pace.luau",
+    "FruitBowl/payload/scripts/lib/fruitbowl_routes.luau",
+    "FruitBowl/payload/scripts/lib/fruitbowl_arcade.luau",
     "FruitBowl/payload/scripts/lib/fruitbowl_play.luau",
     "FruitBowl/install-play.ps1",
     "FruitBowl/PLAY.md"

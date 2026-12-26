@@ -51,7 +51,7 @@ Write-Host "[FruitBowl] Removing FruitBowl from: $VodkaReleaseDir" -ForegroundCo
 
 # Use the installed package inventory. Never remove an entire icon or mod
 # directory, even when the uninstaller is running from that directory.
-$runtime = @('plugins\ifruit-companion.asi','scripts\fruitbowl.luau','scripts\lib\fruitbowl_play.luau')
+$runtime = @('plugins\ifruit-companion.asi','scripts\fruitbowl.luau','scripts\lib\fruitbowl_pace.luau', 'scripts\lib\fruitbowl_routes.luau', 'scripts\lib\fruitbowl_arcade.luau', 'scripts\lib\fruitbowl_play.luau')
 foreach ($icon in 'ammu','appstore','botfly','companion','enki','fleeca','fruitbowl','gaymo','matcha','ricer') {
     $runtime += "scripts\fruitbowl_icons\${icon}_icon.png"
 }

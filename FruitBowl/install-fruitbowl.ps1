@@ -295,7 +295,7 @@ function Install-FruitBowlPayload {
     }
     foreach ($required in @('plugins\vise-luau.asi','scripts\lib\game_ui.luau','scripts\lib\game_ui_native.luau',
         'scripts\lib\prompt_helpers.luau','scripts\lib\list_menu_helpers.luau',
-        'scripts\lib\phone_app.luau','scripts\lib\vise_helpers.luau')) {
+        'scripts\lib\phone_app.luau','scripts\lib\vise_helpers.luau','scripts\lib\world_nav.luau')) {
         if (-not (Test-Path -LiteralPath (Join-Path $VodkaReleaseDir $required) -PathType Leaf)) {
             throw "Install the VISE 0.9.10 runner bundle first. Missing $required."
         }
@@ -304,8 +304,11 @@ function Install-FruitBowlPayload {
     # Resolve payload source (payload/ subfolder inside FruitBowl/)
     $srcPlugin = Join-Path $scriptDir "payload\plugins\ifruit-companion.asi"
     $srcScript = Join-Path $scriptDir "payload\scripts\fruitbowl.luau"
-    $srcPlay = Join-Path $scriptDir "payload\scripts\lib\fruitbowl_play.luau"
-    if (-not (Test-Path -LiteralPath $srcPlay -PathType Leaf)) { throw "Missing FruitBowl Play module" }
+    $gameplayModules = @('fruitbowl_pace.luau','fruitbowl_routes.luau','fruitbowl_arcade.luau','fruitbowl_play.luau')
+    foreach ($moduleName in $gameplayModules) {
+        $srcPlay = Join-Path $scriptDir "payload\scripts\lib\$moduleName"
+        if (-not (Test-Path -LiteralPath $srcPlay -PathType Leaf)) { throw "Missing $moduleName" }
+    }
     $srcIcons  = Join-Path $scriptDir "payload\scripts\fruitbowl_icons"
 
     $dstPlugin = Join-Path $pluginsDir "ifruit-companion.asi"
@@ -329,7 +332,9 @@ function Install-FruitBowlPayload {
     }
 
     [IO.Directory]::CreateDirectory((Join-Path $scriptsDir "lib")) | Out-Null
-    Copy-Item -LiteralPath $srcPlay -Destination (Join-Path $scriptsDir "lib\fruitbowl_play.luau") -Force
+    foreach ($moduleName in $gameplayModules) {
+        Copy-Item -LiteralPath (Join-Path $scriptDir "payload\scripts\lib\$moduleName") -Destination (Join-Path $scriptsDir "lib\$moduleName") -Force
+    }
     if (Test-Path $srcScript) {
         Copy-Item -Path $srcScript -Destination $dstScript -Force
         Write-Host "[FruitBowl] Deployed scripts\fruitbowl.luau" -ForegroundColor Green
