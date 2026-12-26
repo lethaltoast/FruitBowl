@@ -9,6 +9,7 @@
 local GameUI = require("game_ui")
 local PhoneApp = require("phone_app")
 local ViseHelpers = require("vise_helpers")
+local ZeroDay = require("fruitbowl_dedsec")
 
 local function fb_sms_notify(_contact_id: string, _body: string)
     -- Non-blocking: app transfers stay quiet via HUD toast; SMS is user-initiated via Contacts/Messages
@@ -388,6 +389,77 @@ local function do_ammu_no_crits(explicit: boolean?)
     ammu_no_crits_on = if explicit ~= nil then explicit else not ammu_no_crits_on
     ViseHelpers.set_no_critical_hits(ped, ammu_no_crits_on)
     hud_toast("Ammu-Nation", if ammu_no_crits_on then "Headshot/Crit Immunity: ON" else "Crit Immunity: OFF")
+end
+
+-- Verified GTA VI 1.0.2.1 Weapon Catalog (from Kerosene weapons.txt)
+local AMMU_WEAPON_CATALOG: { [string]: { hash: number, ammo: number, label: string } } = {
+    -- Pistols & Revolvers
+    k17      = { hash = 0x5875B5DC, ammo = 250, label = "Klose K17" },
+    kalinga  = { hash = 0x29EB8AE0, ammo = 150, label = "Fairview Kalinga .50" },
+    duke1922 = { hash = 0x63701876, ammo = 200, label = "Duke 1922" },
+    k17mcd   = { hash = 0x58A6DAA2, ammo = 300, label = "Klose K17 MCD" },
+    mustang  = { hash = 0x63900E61, ammo = 120, label = "Duke Mustang .357" },
+    akulus   = { hash = 0xA96D4140, ammo = 120, label = "Scorpio Akulus .44" },
+    -- SMGs
+    pd90     = { hash = 0x78F78BAD, ammo = 400, label = "AdB PD-90" },
+    vf5      = { hash = 0x9B877501, ammo = 400, label = "Vom Feuer VF5" },
+    w10      = { hash = 0x241C85A2, ammo = 400, label = "Wortham W-10" },
+    vatra    = { hash = 0x5EA6E528, ammo = 400, label = "BZI Vatra" },
+    -- Rifles
+    duke556  = { hash = 0x298D4E30, ammo = 450, label = "Duke 556" },
+    kz59     = { hash = 0x5DD5E66D, ammo = 450, label = "Kozlov KZ-59" },
+    vfg1     = { hash = 0xB371B958, ammo = 450, label = "Vom Feuer VF-G1" },
+    heathen  = { hash = 0x1CDD313E, ammo = 450, label = "Hillinger Heathen" },
+    adbfra   = { hash = 0xD20C3144, ammo = 400, label = "AdB FRA" },
+    -- Shotguns
+    m850     = { hash = 0xF238661C, ammo = 120, label = "Moreland 850" },
+    comshot  = { hash = 0x8A47693C, ammo = 120, label = "Goodwin Comshot 12" },
+    kvga12   = { hash = 0x62315124, ammo = 160, label = "Kozlov KVGA-12" },
+    drifter  = { hash = 0x3A7F4DE1, ammo = 100, label = "Shrewsbury Drifter" },
+    -- Snipers & Heavy
+    ff50     = { hash = 0xF6F083A9, ammo = 80,  label = "Fairview FF-50" },
+    sms01    = { hash = 0xC4E9D4ED, ammo = 80,  label = "Shrewsbury SMS-01" },
+    m350     = { hash = 0xD1882243, ammo = 600, label = "AdB M350 LMG" },
+    glr40    = { hash = 0x7115D13A, ammo = 30,  label = "Deever Tech GLR40" },
+    hat      = { hash = 0x1FEF3CBD, ammo = 15,  label = "Hauners H-AT Rocket" },
+    -- Throwables & Melee
+    frag     = { hash = 0xC24E18BF, ammo = 10,  label = "Frag Grenade" },
+    molotov  = { hash = 0x517AB3F0, ammo = 10,  label = "Molotov" },
+    sticky   = { hash = 0x25EAE03C, ammo = 10,  label = "Sticky Bomb" },
+    flash    = { hash = 0x82ACE2D4, ammo = 10,  label = "Flash Grenade" },
+    shocker  = { hash = 0xF591E1D5, ammo = 25,  label = "Coil Shocker" },
+    machete  = { hash = 0xED6E6008, ammo = 1,   label = "Machete" },
+    bat      = { hash = 0x29E48687, ammo = 1,   label = "Baseball Bat" },
+}
+
+local function do_ammu_give(key: string)
+    local w = AMMU_WEAPON_CATALOG[key]
+    if w == nil then return end
+    if fb_give_weapon_hash(w.hash, w.ammo) then
+        hud_toast("Ammu-Nation", "Delivered " .. w.label)
+    else
+        hud_toast("Ammu-Nation", "Could not deliver " .. w.label)
+    end
+end
+
+local function do_ammu_refill_all()
+    local ped = ViseHelpers.player_ped()
+    if ped == nil then return end
+    local count = 0
+    for _, w in pairs(AMMU_WEAPON_CATALOG) do
+        local ok_has, has = pcall(vise.native.call, "WEAPON::HAS_PED_GOT_WEAPON", "h,u32,i32,b->b", ped, w.hash, 0, false)
+        if ok_has and has == true and w.ammo > 1 then
+            pcall(vise.native.call, "WEAPON::SET_PED_AMMO", "h,u32,i32->", ped, w.hash, w.ammo)
+            count += 1
+        end
+    end
+    -- Also top up whatever weapon is currently in hand
+    local ok_cur, cur_w = pcall(vise.native.call, "WEAPON::GET_SELECTED_PED_WEAPON", "h->u32", ped)
+    if ok_cur and type(cur_w) == "number" and cur_w ~= 0 then
+        pcall(vise.native.call, "WEAPON::SET_PED_AMMO", "h,u32,i32->", ped, cur_w, 500)
+        count += 1
+    end
+    hud_toast("Ammu-Nation", if count > 0 then "Refilled all weapon ammo!" else "Ammo topped up!")
 end
 
 -- ============================================================================
@@ -1222,6 +1294,10 @@ local function dispatch_command(q: QueuedCmd)
         do_ammu_dmg_5x(q.on)
     elseif cmd == "ammu_no_crits" then
         do_ammu_no_crits(q.on)
+    elseif cmd == "ammu_refill_all" then
+        do_ammu_refill_all()
+    elseif cmd == "ammu_give" and type(q.model) == "string" then
+        do_ammu_give(q.model)
 
     -- Enki
     elseif cmd == "enki_weather" and type(q.weather) == "string" then
@@ -1288,6 +1364,26 @@ local function dispatch_command(q: QueuedCmd)
         local flabel = if q.filter == 1 then "Peds Only" elseif q.filter == 2 then "Vehicles Only" else "All Targets"
         local slabel = if type(q.ui_scale) == "number" then string.format(" | %d%%", math.floor(q.ui_scale)) else ""
         hud_toast("vcOS", string.format("%s | %dm%s", flabel, math.floor(q.radius or 14), slabel))
+
+    elseif cmd == "dedsec_start" and type(q.slot) == "string" then
+        -- Cleanly stow the phone (never UIAPPS::_CLOSE_ALL_UIAPPS which blanks out the phone!)
+        local me = ViseHelpers.player_ped()
+        if me ~= nil then
+            pcall(vise.native.call, "MOBILE::_DESTROY_MOBILE_PHONE_FOR_PED", "h->", me)
+        end
+        ZeroDay.start(q.slot)
+    elseif cmd == "dedsec_abort" then
+        ZeroDay.abort()
+    elseif cmd == "blips_cfg" then
+        if type(vise.events) == "table" and type(vise.events.emit) == "function" then
+            pcall(vise.events.emit, "enemyblips:cfg", {
+                white = q.white,
+                enemies = q.enemies,
+                police = q.police,
+                story = q.story,
+            })
+        end
+        hud_toast("EnemyBlips", "Minimap blip filters updated")
 
     -- Live Map Tap-to-Teleport from IRL Companion
     elseif cmd == "teleport" and type(q.x) == "number" and type(q.y) == "number" then
@@ -1503,6 +1599,10 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
         local filter: number? = nil
         local radius: number? = nil
         local ui_scale: number? = nil
+        local white_val: boolean? = nil
+        local enemies_val: boolean? = nil
+        local police_val: boolean? = nil
+        local story_val: boolean? = nil
 
         if type(payload) == "table" then
             if type(payload.cmd) == "string" then cmd = payload.cmd end
@@ -1519,6 +1619,10 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             if type(payload.filter) == "number" then filter = payload.filter end
             if type(payload.radius) == "number" then radius = payload.radius end
             if type(payload.ui_scale) == "number" then ui_scale = payload.ui_scale end
+            if type(payload.white) == "boolean" then white_val = payload.white end
+            if type(payload.enemies) == "boolean" then enemies_val = payload.enemies end
+            if type(payload.police) == "boolean" then police_val = payload.police end
+            if type(payload.story) == "boolean" then story_val = payload.story end
         elseif type(payload) == "string" then
             cmd = parse_json_str(payload, "cmd")
             msg = parse_json_str(payload, "msg")
@@ -1538,6 +1642,14 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
             elseif string.find(payload, '"on"%s*:%s*false') ~= nil then
                 on_val = false
             end
+            if string.find(payload, '"white"%s*:%s*true') ~= nil then white_val = true
+            elseif string.find(payload, '"white"%s*:%s*false') ~= nil then white_val = false end
+            if string.find(payload, '"enemies"%s*:%s*true') ~= nil then enemies_val = true
+            elseif string.find(payload, '"enemies"%s*:%s*false') ~= nil then enemies_val = false end
+            if string.find(payload, '"police"%s*:%s*true') ~= nil then police_val = true
+            elseif string.find(payload, '"police"%s*:%s*false') ~= nil then police_val = false end
+            if string.find(payload, '"story"%s*:%s*true') ~= nil then story_val = true
+            elseif string.find(payload, '"story"%s*:%s*false') ~= nil then story_val = false end
         end
 
         if cmd ~= nil and cmd ~= "" then
@@ -1556,6 +1668,10 @@ if type(vise.events) == "table" and type(vise.events.on) == "function" then
                 filter = filter,
                 radius = radius,
                 ui_scale = ui_scale,
+                white = white_val,
+                enemies = enemies_val,
+                police = police_val,
+                story = story_val,
             })
         end
     end)
@@ -1638,9 +1754,13 @@ vise.on_tick(function(dt: number)
         tick_catfish_ped_spawn(step_dt)
     end
     tick_catfish_keep_undressed(step_dt)
+
+    -- ZeroDay Contracts tick
+    ZeroDay.tick(step_dt)
 end)
 
 vise.on_unload(function()
+    ZeroDay.cleanup()
     active_hop = nil
     wanted_clear_timer = 0.0
 
