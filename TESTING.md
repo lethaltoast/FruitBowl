@@ -11,7 +11,11 @@ $hostExe = 'D:\VISE-Offline-Luau-0.1.0-windows-x64\bin\vise-mod-test.exe'
 .\tests\install.tests.ps1
 ```
 
+With Python 3 available as `python`, add `-Validate` to `verify.ps1` to run the Runner Bundle's strict Luau validator. The temporary copy pairs only the mod's sources with their required VISE libraries. A warning or error fails the check.
+
 The offline host runs the shipping gameplay script and Play libraries against VISE's real Luau plugin, libraries and 1.0.2.1 profile. It simulates inputs and native results. Tests cover courier rules, pursuit streaks, payments, garage slots, model request cleanup, arcade state, keyboard and controller navigation, overlay ownership and gameplay commands. The circuit cases cover gates, personal bests, malformed replays, interrupted runs, map controls and storage for three 12 km courses. Night Run checks 10,000 traffic patterns, shield timing and playability at simulated 10, 30, 60 and 120 FPS.
+
+The bank tests cover the existing Fleeca commands. Confirm that a capped credit uses `_BANK_CREDIT` and a debit uses `_BANK_DEBIT`. A stale or unrelated balance must never trigger another write. Only zero-delta reads of the bank stack are allowed through `_ADD_CASH`. See [VISE money and banking](https://github.com/letilav0/VISE/blob/v0.9.10/docs/luau-cookbook.md#money).
 
 The installer test creates files under the temporary directory and reports the path so you can inspect the result. It checks dependency failures, preview, source checkout resolution, reinstall, modified files, damaged backups, interrupted deployment with a locked script, rollback and preservation of unrelated files. To test a Play distribution, pass `-Package` with the extracted FruitBowl directory. Neither test starts the game or the companion.
 
@@ -23,7 +27,7 @@ Point `-VcOSDir` at a checkout of vcOS 1.1.0 preview 2 containing `payload\scrip
 .\tests\verify.ps1 -RunnerDir $runner -TestExe $hostExe -VcOSDir 'D:\src\vcOS'
 ```
 
-The extra tests stage the two entries and their modules together in a temporary folder. They exercise device targeting, shared configuration, independent storage on reload, rejected values, cancelling a trace on a filter change and focus handoff when holding D-pad Up in Play. They also check that status responses match a fresh request, malformed requests do nothing and opening Play aborts an active Switchboard.
+The extra tests stage the two entries and their modules together in a temporary folder. They exercise device targeting, shared configuration, independent storage on reload, rejected values, cancelling a trace on a filter change and focus handoff when holding D-pad Up in Play. They also check that status responses match a fresh request, malformed requests do nothing and opening Play aborts an active Switchboard. A complete ATM run checks pending bundles, the collected wallet, XP and all three balance reads with Play open.
 
 ## Live acceptance before release
 

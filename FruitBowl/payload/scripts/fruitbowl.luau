@@ -187,7 +187,7 @@ end
 
 local function get_max_health(ped: string): number
     if has_native("ENTITY::GET_ENTITY_MAX_HEALTH") then
-        local ok_max, max_hp = pcall(vise.native.call, "ENTITY::GET_ENTITY_MAX_HEALTH", "h,b->i32", ped, false)
+        local ok_max, max_hp = pcall(vise.native.call, "ENTITY::GET_ENTITY_MAX_HEALTH", "h->i32", ped)
         if ok_max and type(max_hp) == "number" and max_hp > 100 then
             return max_hp
         end
@@ -685,7 +685,7 @@ local function tick_ricer_veh_spawn(dt: number)
 end
 
 -- ============================================================================
--- 6. FLEECA — Wallet Cash, BuckMe Bank & Stash (VISE::_ADD_CASH)
+-- 6. FLEECA — Wallet, BuckMe bank and stash
 -- ============================================================================
 
 local function fleeca_query_bucket(bucket_hash: number): number?
@@ -715,40 +715,117 @@ local function do_fleeca_sync()
     fleeca_save_balances(w, b, s)
 end
 
+-- A direct write to BuckMe can put the inventory and the game's books out of
+-- sync until reload. Only the wallet and stash use nonzero _ADD_CASH calls.
 local function transact(bucket: number, requested: number): (number, number?)
-    if not in_range(requested,-999999999,999999999) then return 0,nil end
+    if bucket ~= FLEECA_WALLET_BUCKET and bucket ~= FLEECA_STASH_BUCKET then
+        return 0, nil
+    end
+    if not in_range(requested, -999999999, 999999999) or requested % 1 ~= 0 then
+        return 0, nil
+    end
     local current = fleeca_query_bucket(bucket)
-    if current == nil then return 0,nil end
+    if current == nil then
+        return 0, nil
+    end
     local limit = if bucket == FLEECA_WALLET_BUCKET then FLEECA_WALLET_MAX else 999999999
-    local delta = math.clamp(math.floor(requested),-current,math.max(0,limit-current))
-    if delta == 0 then return 0,current end
-    local ok,after = pcall(vise.native.call,"VISE::_ADD_CASH","u32,i64->i64",bucket,delta)
-    if not ok or not in_range(after,0,999999999) then return 0,nil end
-    local actual = after-current
-    if actual*delta <= 0 or math.abs(actual)>math.abs(delta) then return 0,nil end
+    local delta = math.clamp(requested, -current, math.max(0, limit - current))
+    if delta == 0 then
+        return 0, current
+    end
+    local ok, after = pcall(vise.native.call, "VISE::_ADD_CASH", "u32,i64->i64", bucket, delta)
+    if not ok or not in_range(after, 0, 999999999) then
+        return 0, nil
+    end
+    if after ~= current + delta then
+        return 0, nil
+    end
     do_fleeca_sync()
-    return actual,after
+    return delta, after
+end
+
+-- Native BuckMe transactions return the amount booked. The balance may
+-- still be stale this frame. Check it on later ticks without reissuing the write.
+type BankReceipt = { expected: number, elapsed: number, nextRead: number }
+local pendingBank: BankReceipt? = nil
+
+local function refresh_bank(dt: number)
+    local receipt = pendingBank
+    if not receipt then
+        return
+    end
+    receipt.elapsed += dt
+    if receipt.elapsed < receipt.nextRead then
+        return
+    end
+    receipt.nextRead = receipt.elapsed + 0.2
+    local current = fleeca_query_bucket(FLEECA_BANK_BUCKET)
+    if current == receipt.expected then
+        fleeca_save_balances(nil, current, nil)
+        pendingBank = nil
+    elseif receipt.elapsed >= 2 then
+        -- Keep only the balance actually observed, even if another booking
+        -- made it impossible to confirm this particular transaction.
+        fleeca_save_balances(nil, current, nil)
+        pendingBank = nil
+        hud_toast("Fleeca", "Bank balance unconfirmed. Refresh before retrying.")
+    end
+end
+
+local function book_bank(name: string, requested: number)
+    if pendingBank then
+        hud_toast("Fleeca", "Waiting for the previous bank transaction")
+        return
+    end
+    local before = fleeca_query_bucket(FLEECA_BANK_BUCKET)
+    if not before then
+        hud_toast("Fleeca", "Bank unavailable")
+        return
+    end
+    local credit = requested > 0
+    local amount = if credit then requested else math.min(before, -requested)
+    if amount == 0 then
+        hud_toast("Fleeca", "No change. Check the balance or cap.")
+        return
+    end
+    local book = if credit then ViseHelpers.credit_bank_account else ViseHelpers.debit_bank_account
+    local ok, booked = book(amount)
+    if not ok or not in_range(booked, 0, amount) or (not credit and booked ~= 0 and booked ~= amount) then
+        hud_toast("Fleeca", "Bank transaction unavailable")
+        return
+    end
+    if booked == 0 then
+        hud_toast("Fleeca", "No change. Check the balance or cap.")
+        return
+    end
+    pendingBank = { expected = before + (if credit then booked else -booked), elapsed = 0, nextRead = 0.1 }
+    hud_toast("Fleeca", string.format("%s %s$%d accepted", name, if credit then "+" else "-", booked))
 end
 
 local function do_fleeca_delta(bucket_name: string, raw_amount: number)
-    local bucket = if bucket_name=="bank" or bucket_name=="buckme" then FLEECA_BANK_BUCKET
-        elseif bucket_name=="stash" then FLEECA_STASH_BUCKET
-        elseif bucket_name=="wallet" or bucket_name=="cash" then FLEECA_WALLET_BUCKET else nil
+    if bucket_name == "bank" or bucket_name == "buckme" then
+        book_bank(bucket_name, raw_amount)
+        return
+    end
+    local bucket = if bucket_name == "stash"
+        then FLEECA_STASH_BUCKET
+        elseif bucket_name == "wallet" or bucket_name == "cash" then FLEECA_WALLET_BUCKET
+        else nil
     if not bucket then
-        hud_toast("Fleeca","Unknown account")
+        hud_toast("Fleeca", "Unknown account")
         return
     end
-    local actual,after = transact(bucket,raw_amount)
+    local actual, after = transact(bucket, raw_amount)
     if not after then
-        hud_toast("Fleeca","Transaction unavailable")
+        hud_toast("Fleeca", "Transaction unavailable")
         return
     end
-    if actual==0 then
-        hud_toast("Fleeca","No change. Check the balance or cap.")
+    if actual == 0 then
+        hud_toast("Fleeca", "No change. Check the balance or cap.")
         return
     end
-    hud_toast("Fleeca",string.format("%s %s$%d (Bal: $%d)",bucket_name,
-        if actual>0 then "+" else "-",math.abs(actual),after))
+    hud_toast("Fleeca", string.format("%s %s$%d (Bal: $%d)", bucket_name,
+        if actual > 0 then "+" else "-", math.abs(actual), after))
 end
 
 -- ============================================================================
@@ -1184,7 +1261,7 @@ local function dispatch_command(q: QueuedCmd)
     elseif cmd == "ricer_no_trackers" then
         do_ricer_no_trackers(q.on)
 
-    -- FLEECA (Wallet / BuckMe Bank / Stash via VISE::_ADD_CASH)
+    -- FLEECA (Wallet, BuckMe bank and stash)
     elseif cmd == "fleeca_sync" then
         do_fleeca_sync()
     elseif cmd == "fleeca_delta" and type(q.bucket) == "string" and type(q.amount) == "number" then
@@ -1459,6 +1536,7 @@ vise.on_tick(function(dt: number)
         end
         if #cmd_queue > 0 then effect_owner = player end
     end
+    refresh_bank(step_dt)
     play:tick(step_dt)
 
     -- Drain queued fruitbowl:cmd events strictly on the script tick thread
