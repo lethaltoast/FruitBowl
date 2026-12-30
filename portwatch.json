@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "id": "lethaltoast.fruitbowl",
   "name": "FruitBowl",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "author": "lethaltoast",
-  "description": "FruitBowl v1.2.5 (Vodka, larp-more-better, VIctory-Bogdy, PengVIn) + iFruit Companion: native D3D12 flat-portrait patchers for Vodka/LMB/Bogdy, PengVIn screen-crop fallback, multi-runner installer, 4ms MJPEG pump, smart stow/lock, Android/iOS nav, haptics, Light/Dark theme & live vcOS sync. Requires VISE v0.9.8+.",
+  "description": "FruitBowl v1.3.0 (Vodka, larp-more-better, VIctory-Bogdy, PengVIn) + iFruit Companion: VISE v1.2.0 Native Pause -> VISE PLUGINS Settings Page, Frame-Gen safe software-rasterized PhoneApp & PhoneComms, TimeCycle Moods, Weapon Ballistics, Vehicle Durability, 4ms MJPEG pump, smart stow/lock, and live vcOS sync. Requires VISE v1.2.0+.",
   "game": "gtavi",
   "gameVersion": "1.0.2.1",
   "category": "Gameplay & UI",
   "repository": "https://github.com/lethaltoast/FruitBowl",
-  "releaseAsset": "FruitBowl-v1.2.5-PortWatch.zip",
+  "releaseAsset": "FruitBowl-v1.3.0-PortWatch.zip",
   "installTarget": "vodka-mods",
   "files": [
     "FruitBowl/install-fruitbowl.ps1",
@@ -22,6 +22,7 @@
     "FruitBowl/vodka-bridge/phone_companion.rs",
     "FruitBowl/payload/plugins/ifruit-companion.asi",
     "FruitBowl/payload/scripts/fruitbowl.luau",
+    "FruitBowl/payload/scripts/lib/",
     "FruitBowl/payload/scripts/fruitbowl_icons/",
     "FruitBowl/fruitbowl-logo.png",
     "FruitBowl/portwatch.json",
@@ -30,10 +31,10 @@
   "dependencies": [
     {
       "id": "vise",
-      "name": "VISE (VI Script Engine) v0.9.8+",
-      "version": ">=0.9.8",
+      "name": "VISE (VI Script Engine) v1.2.0+",
+      "version": ">=1.2.0",
       "required": true,
-      "notes": "Requires VISE v0.9.8+ for Luau native execution, left-sidebar VISE Plugins menu, updated 0x4C4150xx phone tile IDs, and ABI 1.10 features."
+      "notes": "Requires VISE v1.2.0+ (ABI 1.11) for native Pause -> VISE PLUGINS pages, raster_frame software rasterizer, PhoneComms screen_state/overlay_set, TimeCycle, Weapon Tuning, and Vehicle Durability."
     }
   ],
   "optionalIntegrations": [
@@ -53,6 +54,6 @@
   "postInstall": {
     "installerScript": "FruitBowl/install-fruitbowl.ps1",
     "optionalScript": "FruitBowl/patch-vodka-phone.ps1",
-    "description": "Interactive 1-click installer, feature picker, companion network configurator, and idempotent Vodka larp-gpu patcher."
+    "description": "Interactive 1-click multi-runner installer, feature picker, companion network configurator, and idempotent Vodka/LMB/Bogdy phone patchers."
   }
 }

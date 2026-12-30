@@ -1,15 +1,19 @@
 --!strict
--- FruitBowl v1.3.2 — Native 3D iFruit Hub (VISE v0.9.5 + Kerosene 0.14 edition)
--- - Working interactive 2-way SMS & Call Contacts (PhoneComms) with custom FruitBowl icons:
---     * Fleeca Bank: +$1,000 / +$5,000 quick deposits (no balance check, non-blocking)
---     * Ricer Customs: 3 pinned favorite cars (Zorrusso / Banshee / Comet S2) + Clear Trackers
---     * Ammu-Nation: Full Ammo Top-Up + Throwables Drop (Frag/Molotov/Sticky) + Coil Shocker
--- - Standalone vcOS Control Panel PhoneApp synced live with vcos.luau via vise.storage
+-- FruitBowl v1.4.0 — Native 3D iFruit Hub (VISE v1.2.0+ edition)
+-- - Requires VISE >= 1.2.0 (ABI 1.11):
+--     * Native GTA VI Pause -> Settings ("FruitBowl & Companion") via ifruit-companion.asi
+--     * Software-rasterized 1-sprite PhoneApp Hub (UI.phone_surface + phone.overlay_set) with zero Frame-Gen flicker
+--     * Callable native PhoneComms contacts (Ricer / Ammu-Nation / vcOS / FruitBowl) with zero boot hijack
+--     * TimeCycle Visual Moods (vise.timecycle), Weapon Ballistics (vise.weapon.tuning), Vehicle Durability (vise.vehicle.durability)
 
 local GameUI = require("game_ui")
 local PhoneApp = require("phone_app")
+local PhoneComms = require("phone_comms")
+local UI = require("ui_kit")
 local ViseHelpers = require("vise_helpers")
 local ZeroDay = require("fruitbowl_dedsec")
+
+local MIN_VISE_VERSION = "1.2.0"
 
 local function fb_sms_notify(_contact_id: string, _body: string)
     -- Non-blocking: app transfers stay quiet via HUD toast; SMS is user-initiated via Contacts/Messages
@@ -30,6 +34,55 @@ local KEROSENE_EXTRA_WEAPONS: { [string]: number } = {
     coil_shocker = 0xF591E1D5,
 }
 
+local AMMO_ACQUIRE_REASON = 0xE5191663
+
+local function fb_set_weapon_ammo(ped: string, weapon_hash: number, amount: number): boolean
+    if not vise or not vise.native or not vise.native.available or not vise.native.available() then
+        return false
+    end
+    local ammo_hash = 0
+    if has_native("WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON") then
+        local ok_at, at = pcall(vise.native.call, "WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON", "h,u32->u32", ped, weapon_hash)
+        if ok_at and type(at) == "number" and at ~= 0 then
+            ammo_hash = at
+        end
+    end
+    if ammo_hash == 0 and has_native("WEAPON::_GET_DEFAULT_AMMO_TYPE_FOR_WEAPON") then
+        local ok_dt, dt = pcall(vise.native.call, "WEAPON::_GET_DEFAULT_AMMO_TYPE_FOR_WEAPON", "u32->u32", weapon_hash)
+        if ok_dt and type(dt) == "number" and dt ~= 0 then
+            ammo_hash = dt
+        end
+    end
+    if ammo_hash == 0 then
+        return false
+    end
+    if has_native("WEAPON::IS_AMMO_VALID") then
+        local ok_v, valid = pcall(vise.native.call, "WEAPON::IS_AMMO_VALID", "u32->b", ammo_hash)
+        if ok_v and valid == false then
+            return false
+        end
+    end
+    local target = amount
+    if has_native("WEAPON::GET_MAX_AMMO_BY_TYPE") then
+        local max_buf = buffer.create(4)
+        local ok_m, got_m = pcall(vise.native.call, "WEAPON::GET_MAX_AMMO_BY_TYPE", "h,buf,u32->b", ped, max_buf, ammo_hash)
+        if ok_m and got_m == true then
+            local cap = buffer.readi32(max_buf, 0)
+            if cap > 0 then
+                target = cap
+            end
+        end
+    end
+    if target <= 0 then
+        return false
+    end
+    if has_native("WEAPON::SET_PED_AMMO_BY_TYPE") then
+        local ok_set = pcall(vise.native.call, "WEAPON::SET_PED_AMMO_BY_TYPE", "h,u32,i32,u32->", ped, ammo_hash, target, AMMO_ACQUIRE_REASON)
+        return ok_set
+    end
+    return false
+end
+
 local function fb_give_weapon_hash(hash_u32: number, ammo: number): boolean
     if not vise or not vise.native or not vise.native.available or not vise.native.available() then
         return false
@@ -38,21 +91,241 @@ local function fb_give_weapon_hash(hash_u32: number, ammo: number): boolean
     if ped == nil then
         return false
     end
-    local ok = pcall(
-        vise.native.call,
-        "WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS",
-        "h,u32,i32,b,b->",
-        ped, hash_u32, ammo, false, true
-    )
-    return ok
+    local gave = false
+    if has_native("VISE::_GIVE_ITEM_TO_PED") then
+        local ok, res = pcall(
+            vise.native.call,
+            "VISE::_GIVE_ITEM_TO_PED",
+            "h,u32,i32,i32->i32",
+            ped, hash_u32, 1, 2
+        )
+        gave = ok and res == 1
+    end
+    if ammo > 1 then
+        fb_set_weapon_ammo(ped, hash_u32, ammo)
+    end
+    return gave
+end
+
+local fb_comms_init_done = false
+local fb_panel_page: any = nil
+local fb_panel_open = false
+local FB_OVERLAY_TOKEN = 91042
+
+local fb_tc_mood = "default"
+local fb_wpn_dmg_scale = 1.0
+local fb_wpn_no_spread = false
+local fb_wpn_rapid_fire = false
+local fb_wpn_base_dmg: { [number]: number } = {}
+local fb_wpn_base_rof: { [number]: number } = {}
+local fb_wpn_base_spread: { [number]: number } = {}
+local fb_wpn_base_batch: { [number]: number } = {}
+
+local function get_current_weapon_hash(ped: string): number?
+    if has_native("WEAPON::GET_CURRENT_PED_WEAPON") then
+        local cur_buf = buffer.create(4)
+        local ok, equipped = pcall(vise.native.call, "WEAPON::GET_CURRENT_PED_WEAPON", "h,buf,i32,b->b", ped, cur_buf, 0, false)
+        if ok and equipped == true then
+            local wpn = buffer.readu32(cur_buf, 0)
+            if wpn ~= 0 then
+                return wpn
+            end
+        end
+    end
+    if has_native("WEAPON::GET_SELECTED_PED_WEAPON") then
+        local ok_s, sel = pcall(vise.native.call, "WEAPON::GET_SELECTED_PED_WEAPON", "h->u32", ped)
+        if ok_s and type(sel) == "number" and sel ~= 0 then
+            return sel
+        end
+    end
+    return nil
+end
+
+local function do_timecycle_mood(mood: string)
+    fb_tc_mood = mood
+    local tc = (vise :: any).timecycle
+    if type(tc) ~= "table" or type(tc.is_available) ~= "function" or not tc.is_available() then
+        hud_toast("TimeCycle", "TimeCycle bridge unavailable")
+        return
+    end
+    pcall(tc.clear)
+    if mood == "default" or mood == "" then
+        hud_toast("TimeCycle", "Visual mood: Default")
+        return
+    end
+    local function push(var_name: string, val: number)
+        pcall(tc.set_var, { id = "fb_mood", var = var_name, value = val, alpha = 1.0, fade_seconds = 1.0 })
+    end
+    if mood == "neon_vice" then
+        push("bloom", 4.5)
+        push("light_pollution", 2.4)
+        push("light_pollution_r", 0.95)
+        push("light_pollution_g", 0.25)
+        push("light_pollution_b", 0.88)
+        push("contrast", 1.18)
+        push("vignette", 1.15)
+        hud_toast("TimeCycle", "Mood: Vice Neon")
+    elseif mood == "noir" then
+        push("desaturation", 0.05)
+        push("contrast", 1.35)
+        push("vignette", 1.55)
+        push("film_grain", 0.42)
+        hud_toast("TimeCycle", "Mood: Film Noir")
+    elseif mood == "golden_hour" then
+        push("sun_col_r", 1.0)
+        push("sun_col_g", 0.62)
+        push("sun_col_b", 0.28)
+        push("bloom", 3.6)
+        push("color_temp", -0.25)
+        hud_toast("TimeCycle", "Mood: Golden Hour")
+    elseif mood == "blackout" then
+        push("light_pollution", 0.0)
+        push("ambient_sky", 0.22)
+        push("sun_intensity", 0.25)
+        push("moon_intensity", 0.35)
+        push("exposure_tweak", -0.35)
+        hud_toast("TimeCycle", "Mood: City Blackout")
+    end
+end
+
+local function apply_weapon_tuning_to_current()
+    local wt = (vise :: any).weapon and (vise :: any).weapon.tuning
+    if type(wt) ~= "table" or type(wt.is_available) ~= "function" or not wt.is_available() then
+        return
+    end
+    local ped = ViseHelpers.player_ped()
+    if ped == nil then return end
+    local wpn = get_current_weapon_hash(ped)
+    if wpn == nil then return end
+
+    if fb_wpn_dmg_scale ~= 1.0 then
+        local base = fb_wpn_base_dmg[wpn]
+        if base == nil then
+            local orig = wt.get_original_field(wpn, "damage")
+            if type(orig) == "table" and type(orig.value) == "number" then
+                base = orig.value
+                fb_wpn_base_dmg[wpn] = base
+            end
+        end
+        if type(base) == "number" then
+            pcall(wt.set_field, wpn, "damage", base * fb_wpn_dmg_scale, true)
+        end
+    elseif fb_wpn_base_dmg[wpn] ~= nil then
+        pcall(wt.reset_field, wpn, "damage")
+        fb_wpn_base_dmg[wpn] = nil
+    end
+
+    if fb_wpn_no_spread then
+        if fb_wpn_base_spread[wpn] == nil then
+            local o1 = wt.get_original_field(wpn, "accuracy_spread")
+            fb_wpn_base_spread[wpn] = if type(o1) == "table" and type(o1.value) == "number" then o1.value else 0.0
+        end
+        if fb_wpn_base_batch[wpn] == nil then
+            local o2 = wt.get_original_field(wpn, "batch_spread")
+            fb_wpn_base_batch[wpn] = if type(o2) == "table" and type(o2.value) == "number" then o2.value else 0.0
+        end
+        pcall(wt.set_field, wpn, "accuracy_spread", 0.0, true)
+        pcall(wt.set_field, wpn, "batch_spread", 0.0, true)
+    else
+        if fb_wpn_base_spread[wpn] ~= nil then pcall(wt.reset_field, wpn, "accuracy_spread"); fb_wpn_base_spread[wpn] = nil end
+        if fb_wpn_base_batch[wpn] ~= nil then pcall(wt.reset_field, wpn, "batch_spread"); fb_wpn_base_batch[wpn] = nil end
+    end
+
+    if fb_wpn_rapid_fire then
+        local base = fb_wpn_base_rof[wpn]
+        if base == nil then
+            local orig = wt.get_original_field(wpn, "time_between_shots")
+            if type(orig) == "table" and type(orig.value) == "number" then
+                base = orig.value
+                fb_wpn_base_rof[wpn] = base
+            end
+        end
+        if type(base) == "number" and base > 0.04 then
+            pcall(wt.set_field, wpn, "time_between_shots", math.max(0.03, base * 0.45), true)
+        end
+    elseif fb_wpn_base_rof[wpn] ~= nil then
+        pcall(wt.reset_field, wpn, "time_between_shots")
+        fb_wpn_base_rof[wpn] = nil
+    end
+end
+
+local function do_veh_crumple_scale(scale: number)
+    local vd = (vise :: any).vehicle and (vise :: any).vehicle.durability
+    if type(vd) ~= "table" or type(vd.is_available) ~= "function" or not vd.is_available() then
+        hud_toast("Vehicle", "Durability bridge unavailable")
+        return
+    end
+    if math.abs(scale - 1.0) < 0.01 then
+        pcall(vd.remove_crumple_rule, "fruitbowl_durability")
+        hud_toast("Vehicle", "Chassis durability: Stock")
+    else
+        pcall(vd.add_crumple_rule, { id = "fruitbowl_durability", scale = scale })
+        hud_toast("Vehicle", string.format("Chassis crumple scale: %.2fx", scale))
+    end
+end
+
+local function set_fb_phone_overlay(on: boolean)
+    fb_panel_open = on
+    local gp = (vise :: any).gameui and (vise :: any).gameui.phone
+    if type(gp) == "table" and type(gp.overlay_set) == "function" then
+        pcall(gp.overlay_set, FB_OVERLAY_TOKEN, on, "FruitBowl")
+    end
+    if fb_panel_page ~= nil then
+        if on then
+            UI.phone_surface(true)
+            fb_panel_page:open()
+        else
+            fb_panel_page:close()
+        end
+    end
 end
 
 local function init_fruitbowl_comms()
-    -- Disabled: PhoneComms send_text() on boot hijacked B/Back input and hid the game HUD
+    -- Disabled for now per user request: Contacts/SMS UI currently reuses contact avatars
+    -- and needs an interactive rework before re-enabling.
+    fb_comms_init_done = true
 end
 
 local function init_vcos_control_app()
-    -- Disabled: PhoneApp.create() overlay conflicted with native phone input
+    if fb_panel_page ~= nil then return end
+    UI.phone_surface(true)
+    fb_panel_page = UI.page({
+        title = "FruitBowl",
+        save = "fruitbowl_phone_ui",
+        on_close = function()
+            fb_panel_open = false
+            local gp = (vise :: any).gameui and (vise :: any).gameui.phone
+            if type(gp) == "table" and type(gp.overlay_set) == "function" then
+                pcall(gp.overlay_set, FB_OVERLAY_TOKEN, false, "FruitBowl")
+            end
+        end,
+        tabs = {
+            { name = "Mods", rows = {
+                UI.header("Matcha & Combat"),
+                UI.action("Heal + Full Armor", function() table.insert(cmd_queue, { cmd = "matcha_full" }) end),
+                UI.action("Clear Wanted Level", function() table.insert(cmd_queue, { cmd = "matcha_clear_wanted" }) end),
+                UI.action("Refill Ammo + Shocker", function()
+                    table.insert(cmd_queue, { cmd = "ammu_refill_all" })
+                    table.insert(cmd_queue, { cmd = "ammu_shocker" })
+                end),
+                UI.header("Vehicle & Repair"),
+                UI.action("Repair & Clean Vehicle", function() table.insert(cmd_queue, { cmd = "ricer_repair" }) end),
+                UI.choice("Chassis Durability", { "Stock", "Reinforced", "Tank" }, 1, function(_, idx)
+                    local s = if idx == 2 then 0.35 elseif idx == 3 then 0.05 else 1.0
+                    table.insert(cmd_queue, { cmd = "veh_crumple_scale", amount = s })
+                end),
+            } },
+            { name = "Atmosphere", rows = {
+                UI.header("VISE 1.2.0 TimeCycle"),
+                UI.choice("Visual Mood", { "Default", "Vice Neon", "Film Noir", "Golden Hour", "Blackout" }, 1, function(_, idx)
+                    local ids = { "default", "neon_vice", "noir", "golden_hour", "blackout" }
+                    table.insert(cmd_queue, { cmd = "timecycle_mood", weather = ids[idx] or "default" })
+                end),
+                UI.action("Toggle ZeroDay Breach", function() table.insert(cmd_queue, { cmd = "dedsec_start", slot = "cred_heist" }) end),
+            } },
+        },
+    })
+    -- Settings live exclusively in Pause -> VISE PLUGINS -> FruitBowl & Companion (no F7 UI.register)
 end
 
 -- ============================================================================
@@ -170,7 +443,9 @@ local function hud_toast(title: string, body: string)
             GameUI.hud.toast(msg)
             return
         end
-        vise.native.call("VISE::_SHOW_HINT", "s->", msg)
+        if type(GameUI.notice) == "function" then
+            GameUI.notice({ kind = "toast", title = title, body = body })
+        end
     end)
 end
 
@@ -191,7 +466,11 @@ local function register_base_tiles()
             id = "fruitbowl_store",
             label = "FruitBowl",
             icon_path = "fruitbowl_icons/fruitbowl_icon.png",
-            on_open = noop,
+            on_open = function()
+                if fb_panel_page ~= nil then
+                    set_fb_phone_overlay(true)
+                end
+            end,
         })
         if type(id) == "number" then
             store_home_id = id
@@ -446,18 +725,30 @@ local function do_ammu_refill_all()
     local ped = ViseHelpers.player_ped()
     if ped == nil then return end
     local count = 0
-    for _, w in pairs(AMMU_WEAPON_CATALOG) do
-        local ok_has, has = pcall(vise.native.call, "WEAPON::HAS_PED_GOT_WEAPON", "h,u32,i32,b->b", ped, w.hash, 0, false)
-        if ok_has and has == true and w.ammo > 1 then
-            pcall(vise.native.call, "WEAPON::SET_PED_AMMO", "h,u32,i32->", ped, w.hash, w.ammo)
+    if has_native("WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON") then
+        local ok_ref, ref_ok = pcall(vise.native.call, "WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON", "h->b", ped)
+        if ok_ref and ref_ok == true then
             count += 1
         end
     end
+    local seen_weapons: { [number]: boolean } = {}
+    for _, w in pairs(AMMU_WEAPON_CATALOG) do
+        if w.ammo > 1 and not seen_weapons[w.hash] then
+            local ok_has, has = pcall(vise.native.call, "WEAPON::HAS_PED_GOT_WEAPON", "h,u32,i32,b->b", ped, w.hash, 0, false)
+            if ok_has and has == true then
+                seen_weapons[w.hash] = true
+                if fb_set_weapon_ammo(ped, w.hash, w.ammo) then
+                    count += 1
+                end
+            end
+        end
+    end
     -- Also top up whatever weapon is currently in hand
-    local ok_cur, cur_w = pcall(vise.native.call, "WEAPON::GET_SELECTED_PED_WEAPON", "h->u32", ped)
-    if ok_cur and type(cur_w) == "number" and cur_w ~= 0 then
-        pcall(vise.native.call, "WEAPON::SET_PED_AMMO", "h,u32,i32->", ped, cur_w, 500)
-        count += 1
+    local cur_w = get_current_weapon_hash(ped)
+    if cur_w ~= nil and not seen_weapons[cur_w] then
+        if fb_set_weapon_ammo(ped, cur_w, 500) then
+            count += 1
+        end
     end
     hud_toast("Ammu-Nation", if count > 0 then "Refilled all weapon ammo!" else "Ammo topped up!")
 end
@@ -1385,6 +1676,36 @@ local function dispatch_command(q: QueuedCmd)
         end
         hud_toast("EnemyBlips", "Minimap blip filters updated")
 
+    -- VISE v1.2.0 TimeCycle, Weapon Ballistics, Vehicle Durability
+    elseif cmd == "timecycle_mood" and type(q.weather) == "string" then
+        do_timecycle_mood(q.weather)
+    elseif cmd == "weapon_dmg_scale" and type(q.amount) == "number" then
+        fb_wpn_dmg_scale = q.amount
+        apply_weapon_tuning_to_current()
+        hud_toast("Ammu-Nation", string.format("Weapon damage scale: %.1fx", fb_wpn_dmg_scale))
+    elseif cmd == "weapon_no_spread" then
+        fb_wpn_no_spread = q.on == true
+        apply_weapon_tuning_to_current()
+        hud_toast("Ammu-Nation", "Zero Spread: " .. (if fb_wpn_no_spread then "ON" else "OFF"))
+    elseif cmd == "weapon_rapid_fire" then
+        fb_wpn_rapid_fire = q.on == true
+        apply_weapon_tuning_to_current()
+        hud_toast("Ammu-Nation", "Rapid Fire: " .. (if fb_wpn_rapid_fire then "ON" else "OFF"))
+    elseif cmd == "veh_crumple_scale" and type(q.amount) == "number" then
+        do_veh_crumple_scale(q.amount)
+    elseif cmd == "veh_no_eject" then
+        local vd = (vise :: any).vehicle and (vise :: any).vehicle.durability
+        if type(vd) == "table" and type(vd.set_bulletproof_windscreen_eject_safe) == "function" then
+            pcall(vd.set_bulletproof_windscreen_eject_safe, q.on == true)
+            hud_toast("Vehicle", "Windscreen Eject Safe: " .. (if q.on == true then "ON" else "OFF"))
+        end
+    elseif cmd == "veh_crash_glass" then
+        local vd = (vise :: any).vehicle and (vise :: any).vehicle.durability
+        if type(vd) == "table" and type(vd.set_bulletproof_glass_crash_safe) == "function" then
+            pcall(vd.set_bulletproof_glass_crash_safe, q.on == true)
+            hud_toast("Vehicle", "Crash-Proof Glass: " .. (if q.on == true then "ON" else "OFF"))
+        end
+
     -- Live Map Tap-to-Teleport from IRL Companion
     elseif cmd == "teleport" and type(q.x) == "number" and type(q.y) == "number" then
         local ok_p, ped = ViseHelpers.player_ped()
@@ -1415,13 +1736,9 @@ local function dispatch_command(q: QueuedCmd)
     -- Draws a compass + world distance marker route WITHOUT touching the player's own waypoint.
     elseif cmd == "gps_route" and type(q.x) == "number" and type(q.y) == "number" then
         local tz = if type(q.z) == "number" then q.z else 50.0
-        local ok_b, blip = pcall(function()
-            return vise.native.call("MAP::BLIP_ADD_FOR_COORDS", 0, q.x, q.y, tz)
-        end)
-        if ok_b and blip ~= nil then
-            pcall(function()
-                vise.native.call("VISE::_START_GPS_ROUTE_TO_BLIP", blip)
-            end)
+        local ok_b, blip = pcall(vise.native.call, "MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", 0x1857A152, q.x, q.y, tz)
+        if ok_b and type(blip) == "number" and blip ~= 0 then
+            pcall(vise.native.call, "VISE::_START_GPS_ROUTE_TO_BLIP", "i32,u32,u32,i32->i32", 2, 0x0490DEB3, 0, blip)
             hud_toast("FruitBowl GPS", string.format("Route set (%.0f, %.0f)", q.x, q.y))
         else
             hud_toast("FruitBowl GPS", "Could not set route blip")
@@ -1451,7 +1768,7 @@ local function dispatch_command(q: QueuedCmd)
     elseif cmd == "sms_ammu" and type(q.choice) == "string" then
         local ch = string.lower(q.choice)
         if ch == "ammo" then
-            fb_refill_ammo()
+            do_ammu_refill_all()
         elseif ch == "throwables" then
             fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.molotov, 10)
             fb_give_weapon_hash(KEROSENE_EXTRA_WEAPONS.sticky_bomb, 10)
@@ -1489,7 +1806,7 @@ end
 -- Real-time VISE Event Bus Handler (`ifruit-companion.asi` -> `fruitbowl.luau`)
 -- ============================================================================
 
-local FRUITBOWL_VERSION = "1.2.3"
+local FRUITBOWL_VERSION = "1.4.0"
 local fb_contact_ids: { [string]: number } = {}
 local fb_gps_last_ms = 0
 
@@ -1535,8 +1852,8 @@ end
 -- VISE v0.9.8: Register FruitBowl, Ricer, Ammu-Nation & vcOS as callable native Contacts
 -- with registered custom picture icons (avoids Lucia's default fallback face).
 local function fb_register_picture_icon(key: string, rel_path: string): string?
-    if type(vise.gameui) == "table" and type(vise.gameui.picture) == "table" and type(vise.gameui.picture.add) == "function" then
-        local ok, pic_key = pcall(vise.gameui.picture.add, key, rel_path)
+    if type(vise.gameui) == "table" and type(vise.gameui.picture_load) == "function" then
+        local ok, pic_key = pcall(vise.gameui.picture_load, rel_path)
         if ok and pic_key ~= nil then
             return pic_key
         end
@@ -1685,6 +2002,16 @@ vise.on_tick(function(dt: number)
     local step_dt = ViseHelpers.safe_dt(dt, 0.1)
 
     GameUI.update()
+    if fb_panel_open then
+        local gp = (vise :: any).gameui and (vise :: any).gameui.phone
+        if type(gp) == "table" and type(gp.screen_state) == "function" then
+            local st = gp.screen_state()
+            if type(st) == "table" and st.home_active ~= true then
+                set_fb_phone_overlay(false)
+            end
+        end
+    end
+    UI.tick(step_dt)
     if type(vise.gameui) == "table" and vise.gameui.available() then
         if not base_registered then
             retry_timer -= step_dt
@@ -1763,6 +2090,16 @@ vise.on_unload(function()
     ZeroDay.cleanup()
     active_hop = nil
     wanted_clear_timer = 0.0
+    set_fb_phone_overlay(false)
+
+    pcall(function()
+        local tc = (vise :: any).timecycle
+        if type(tc) == "table" and type(tc.clear) == "function" then tc.clear() end
+        local wt = (vise :: any).weapon and (vise :: any).weapon.tuning
+        if type(wt) == "table" and type(wt.clear) == "function" then wt.clear() end
+        local vd = (vise :: any).vehicle and (vise :: any).vehicle.durability
+        if type(vd) == "table" and type(vd.clear_crumple_rules) == "function" then vd.clear_crumple_rules() end
+    end)
 
     if store_home_id ~= nil then
         pcall(function()

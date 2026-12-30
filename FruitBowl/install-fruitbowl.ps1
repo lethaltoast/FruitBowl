@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  1-Click Interactive Installer & Feature Picker for FruitBowl v1.2.4 + iFruit Companion (Vodka, PengVIn, VIctory-Bogdy, larp-more-better).
+  1-Click Interactive Installer & Feature Picker for FruitBowl v1.3.0 + iFruit Companion (Vodka, PengVIn, VIctory-Bogdy, larp-more-better).
 .DESCRIPTION
   Multi-select runner chooser supporting Vodka, PengVIn (Windows/Proton), VIctory-Bogdy, and larp-more-better (LMB / CNF).
   Re-runnable anytime from <RunnerDir>\mods\FruitBowl\install-fruitbowl.ps1 (or from an extracted FruitBowl\ folder):
@@ -35,6 +35,9 @@ function Discover-Runners {
         $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
         if (Test-Path (Join-Path $full "target\release")) {
             $full = Join-Path $full "target\release"
+        }
+        if (Test-Path (Join-Path $full "bin\vise_core.dll")) {
+            $full = Join-Path $full "bin"
         }
         if (-not $seen.Add($full)) { return }
         $hasVise = (Test-Path (Join-Path $full "plugins\vise-luau.asi")) -or (Test-Path (Join-Path $full "vise_core.dll"))
@@ -93,6 +96,7 @@ function Select-RunnerTargets {
             if (Test-Path $d) {
                 $p = (Resolve-Path $d).Path
                 if (Test-Path (Join-Path $p "target\release")) { $p = Join-Path $p "target\release" }
+                if (Test-Path (Join-Path $p "bin\vise_core.dll")) { $p = Join-Path $p "bin" }
                 $list += [PSCustomObject]@{ Label = (Split-Path -Leaf $p); Kind = "custom"; Path = $p; HasVise = (Test-Path (Join-Path $p "plugins\vise-luau.asi")) }
             }
         }
@@ -179,6 +183,9 @@ function Resolve-VodkaPaths {
         if (Test-Path (Join-Path $resolved "target\release")) {
             $sourceRoot = $resolved
             $releaseDir = Join-Path $resolved "target\release"
+        } elseif (Test-Path (Join-Path $resolved "bin\vise_core.dll")) {
+            $sourceRoot = $defaultSourceRoot
+            $releaseDir = Join-Path $resolved "bin"
         } else {
             $releaseDir = $resolved
             $parentTarget = Split-Path -Parent $resolved
@@ -209,32 +216,35 @@ function Show-EnvironmentStatus {
     $hasViseLuau    = Test-Path (Join-Path $pluginsDir "vise-luau.asi")
     $hasViseVfs     = Test-Path (Join-Path $pluginsDir "vise-vfs.asi")
     $hasViseHelpers = Test-Path (Join-Path $scriptsDir "lib\vise_helpers.luau")
+    $hasGameUi      = Test-Path (Join-Path $scriptsDir "lib\game_ui.luau")
     $hasFruitBowl   = (Test-Path (Join-Path $pluginsDir "ifruit-companion.asi")) -and (Test-Path (Join-Path $scriptsDir "fruitbowl.luau"))
 
-    $hasAchievements = (Test-Path (Join-Path $pluginsDir "Achievements.dll")) -or
-                       (Test-Path (Join-Path $pluginsDir "Achievements.asi")) -or
-                       (Test-Path (Join-Path $env:LOCALAPPDATA "larp\achievements\progress.txt"))
-    $hasSpotifyRadio = (Test-Path (Join-Path $pluginsDir "vi_radio.asi")) -or
-                       (Test-Path (Join-Path $pluginsDir "vi_radio.dll")) -or
-                       (Test-Path (Join-Path $pluginsDir "gta6-custom-radio"))
+    $hasAchievements = (Test-Path (Join-Path $pluginsDir "Achievements.dll") -ErrorAction SilentlyContinue) -or
+                       (Test-Path (Join-Path $pluginsDir "Achievements.asi") -ErrorAction SilentlyContinue) -or
+                       (Test-Path (Join-Path $env:LOCALAPPDATA "larp\achievements\progress.txt") -ErrorAction SilentlyContinue)
+    $hasSpotifyRadio = (Test-Path (Join-Path $pluginsDir "vi_radio.asi") -ErrorAction SilentlyContinue) -or
+                       (Test-Path (Join-Path $pluginsDir "vi_radio.dll") -ErrorAction SilentlyContinue) -or
+                       (Test-Path (Join-Path $pluginsDir "gta6-custom-radio") -ErrorAction SilentlyContinue)
 
     $cfgPath = Join-Path $env:LOCALAPPDATA "larp\ifruit_companion.json"
     $currentNetMode = "lan_http (default)"
-    if (Test-Path $cfgPath) {
-        try {
+    try {
+        if (Test-Path $cfgPath -ErrorAction SilentlyContinue) {
             $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
             if ($cfg.network_mode) { $currentNetMode = $cfg.network_mode }
-        } catch {
-            $currentNetMode = "lan_http (default)"
         }
+    } catch {
+        $currentNetMode = "lan_http (default)"
     }
 
     Write-Host "  Vodka Release Dir : $VodkaReleaseDir" -ForegroundColor Gray
     Write-Host "  Vodka Source Root : $VodkaSourceRoot" -ForegroundColor Gray
-    if ($hasViseLuau -or $hasViseVfs -or $hasViseHelpers) {
-        Write-Host "  VISE Runtime      : [DETECTED]" -ForegroundColor Green
+    if (($hasViseLuau -or $hasViseVfs) -and $hasViseHelpers -and $hasGameUi) {
+        Write-Host "  VISE v1.2.0+      : [DETECTED]" -ForegroundColor Green
+    } elseif ($hasViseLuau -or $hasViseVfs -or $hasViseHelpers) {
+        Write-Host "  VISE Runtime      : [OUTDATED] (Requires VISE >= 1.2.0 / scripts\lib\game_ui.luau)" -ForegroundColor Yellow
     } else {
-        Write-Host "  VISE Runtime      : [NOT DETECTED] (Required! Install VISE via Americas Launcher)" -ForegroundColor Yellow
+        Write-Host "  VISE Runtime      : [NOT DETECTED] (Required: VISE v1.2.0+ via Americas Launcher)" -ForegroundColor Yellow
     }
     if ($hasFruitBowl) {
         Write-Host "  FruitBowl Payload : [INSTALLED]" -ForegroundColor Green
@@ -290,7 +300,9 @@ function Install-FruitBowlPayload {
     # Resolve payload source (payload/ subfolder inside FruitBowl/)
     $srcPlugin = Join-Path $scriptDir "payload\plugins\ifruit-companion.asi"
     $srcScript = Join-Path $scriptDir "payload\scripts\fruitbowl.luau"
+    $srcLibs   = Join-Path $scriptDir "payload\scripts\lib"
     $srcIcons  = Join-Path $scriptDir "payload\scripts\fruitbowl_icons"
+    $libsDir   = Join-Path $scriptsDir "lib"
 
     $dstPlugin = Join-Path $pluginsDir "ifruit-companion.asi"
     $dstScript = Join-Path $scriptsDir "fruitbowl.luau"
@@ -321,6 +333,12 @@ function Install-FruitBowlPayload {
         throw "Missing required payload file: $srcScript"
     }
 
+    if (Test-Path $srcLibs) {
+        New-Item -ItemType Directory -Force -Path $libsDir | Out-Null
+        Copy-Item -Path (Join-Path $srcLibs "*.luau") -Destination $libsDir -Force
+        Write-Host "[FruitBowl] Deployed helper libraries into scripts\lib\" -ForegroundColor Green
+    }
+
     if (Test-Path $srcIcons) {
         Remove-Item -Path (Join-Path $iconsDir "*") -Force -ErrorAction SilentlyContinue
         Copy-Item -Path (Join-Path $srcIcons "*.png") -Destination $iconsDir -Force
@@ -341,6 +359,10 @@ function Install-FruitBowlPayload {
             "install-fruitbowl.ps1",
             "uninstall-fruitbowl.ps1",
             "patch-vodka-phone.ps1",
+            "patch-lmb-phone.ps1",
+            "patch-bogdy-phone.ps1",
+            "Publish-iFruitScreen.ps1",
+            "Verify-iFruitFrame.ps1",
             "fruitbowl-logo.png",
             "portwatch.json",
             "README.md"
@@ -511,7 +533,7 @@ function Set-InstallProfile {
 
 Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "  FruitBowl v1.2.4 + iFruit Companion — Multi-Runner Installer" -ForegroundColor Cyan
+Write-Host "  FruitBowl v1.3.0 + iFruit Companion — Multi-Runner Installer" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -587,7 +609,7 @@ while ($true) {
         }
         "Q" {
             Write-Host ""
-            Write-Host "[FruitBowl] Goodbye! Enjoy FruitBowl v1.2.4." -ForegroundColor Green
+            Write-Host "[FruitBowl] Goodbye! Enjoy FruitBowl v1.3.0." -ForegroundColor Green
             Write-Host ""
             exit 0
         }

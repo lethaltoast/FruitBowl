@@ -1,15 +1,25 @@
 <p align="center"><img src="fruitbowl-logo.png" width="140" alt="FruitBowl Logo" /></p>
 
-# FruitBowl v1.2.2 (Vodka Port of FruitBasket) + iFruit Companion
+# FruitBowl v1.3.0 (Vodka Port of FruitBasket) + iFruit Companion
 
-**FruitBowl v1.2.2** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale! **Requires VISE v0.9.5+.**
+**FruitBowl v1.3.0** is a **Vodka port of [FruitBasket](https://github.com/hadobedo/FruitBasket) for GTA VI (Xbox Series S `1.0.2.1`)**, bundled with **iFruit Companion** - letting you **mirror and control Jason & Lucia's in-game 3D iFruit phone 1:1 from your real smartphone** over Local Wi-Fi or Tailscale! **Requires VISE v1.2.0+ (ABI 1.11).**
 
 > [!IMPORTANT]
 > **Huge Credit & Tribute to [`@hadobedo`](https://github.com/hadobedo/FruitBasket) - Creator of FruitBasket**
 >
 > FruitBowl would not exist without **[`hadobedo`](https://github.com/hadobedo/FruitBasket)**, who pioneered the original GTA VI PS5 **FruitBasket** custom phone app integration and its native 3D `RBF0` phone screen architecture. **FruitBowl** is a respectful Vodka / Xbox Series S (`1.0.2.1`) port that brings `@hadobedo`'s groundbreaking vision to PC via Vodka + VISE, paired with **iFruit Companion** real-smartphone mirroring. Please check out and star the original [**hadobedo/FruitBasket**](https://github.com/hadobedo/FruitBasket) repository!
 
-Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas Launcher / Vodka `mods\FruitBowl\`** - 1-click re-runnable installer & feature picker and 1-click clean uninstall.
+Packaged as a single, self-contained **`FruitBowl/`** mod folder for **Americas Launcher / Vodka / LMB / VIctory-Bogdy / PengVIn** - 1-click re-runnable installer & feature picker and 1-click clean uninstall.
+
+---
+
+## What's New in v1.3.0
+
+- **Native `Pause → VISE PLUGINS → FruitBowl & Companion` Page (`ifruit-companion.asi`):** Configure Companion settings, HUD/Blips shortcuts, TimeCycle Visual Moods, Weapon Ballistics, and Vehicle Durability directly from GTA VI's native Pause menu (legacy `F7` hub removed).
+- **Zero Frame-Gen Flicker 3D Phone UI (`PhoneApp` + `phone.overlay_set`):** Rebuilt on VISE v1.2.0's software-rasterized 1-sprite `UI.phone_surface` pipeline for smooth visuals even with DLSS Frame Generation / Lossless Scaling enabled.
+- **Native Callable `PhoneComms` Contacts:** Dial **Ricer**, **Ammu-Nation**, **vcOS**, and **FruitBowl** cleanly via phone contacts without hijacking game boot.
+- **TimeCycle Moods, Ballistics & Vehicle Durability:** Toggle visual moods (`vise.timecycle`), weapon tuning (`vise.weapon.tuning`), vehicle durability (`vise.vehicle.durability`), and fixed crash-free **Refill All Ammo** in Ammu-Nation.
+- **Complete Multi-Runner Installer Fix:** Fixed `scripts\lib\fruitbowl_dedsec.luau` deployment, added LMB `bin\` auto-detection across install/uninstall, and unified `VISE >= 1.2.0` dependency checks.
 
 ---
 
@@ -198,7 +208,7 @@ Open a **Pull Request** or **App Submission Issue** on [`github.com/lethaltoast/
 
 ## Troubleshooting & Supported Versions
 
-- **Tested Vodka & VISE Versions:** Developed & tested on **Vodka `v0.8.0-rc.1` → `v0.8.0` → `v0.8.1`** with **VISE `0.5.2`** (host ABI `1.6`, GTA VI Xbox Series S `1.0.2.1`) and the included `patch-vodka-phone.ps1` bridge.
+- **Tested Vodka & VISE Versions:** Built for **GTA VI Xbox Series S `1.0.2.1`** across **Vodka**, **larp-more-better (LMB)**, **VIctory-Bogdy**, and **PengVIn** with **VISE v1.2.0+ (ABI 1.11)**.
 - **"Couldn't open phone right now" / No connected devices:** The **iFruit Companion** live phone view & unlock state detection **require** running the Vodka patcher (`patch-vodka-phone.ps1`, option `[2]` in `install-fruitbowl.ps1`). Without it, Vodka does not publish the `Local\iFruitCompanionFrame` shared-memory stream or phone-visibility flag.
 - **Tapping FruitBowl tile does nothing (`EV` / `LOAD` prologue mismatch):** Starting in **v1.2.0**, `ifruit-companion.asi` falls back from fixed RVAs to a **PE `.text` unique byte-signature scanner** so shifted Vodka builds (such as `0.7.6` or newer releases) hook automatically. If both checks still miss on a custom build, check `%LOCALAPPDATA%\larp\ifruit_events.log` - it now logs the exact 16 bytes found at each offset.
 
